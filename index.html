@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>失落的方舟 副本排團系統</title>
-	<link rel="icon" href="favicon.png" type="image/png">
+    <link rel="icon" href="favicon.png" type="image/png">
     <style>
         :root {
             --bg-color: #0f172a;
@@ -152,6 +152,8 @@
         .btn-primary:hover { background-color: var(--primary-hover); }
         .btn-danger { background-color: #dc2626; color: white; }
         .btn-danger:hover { background-color: #b91c1c; }
+        .btn-warning { background-color: #f59e0b; color: white; }
+        .btn-warning:hover { background-color: #d97706; }
         .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
 
         .badge {
@@ -265,10 +267,10 @@
         <a href="pageB.html" class="header-nav-btn">前往排團控制台 🚀</a>
     </header>
 
-    <!-- 玩家報名表單 -->
+    <!-- 玩家報名/修改表單 -->
     <div class="card">
         <div class="card-header-flex">
-            <h2>填寫報名資訊</h2>
+            <h2 id="formTitle">填寫報名 / 修改時間資訊</h2>
         </div>
         <form id="signupForm">
             <div class="form-row">
@@ -297,7 +299,7 @@
             </div>
 
             <div style="display: flex; gap: 10px;">
-                <button type="submit" class="btn btn-primary" style="flex: 1;">儲存 / 更新資料至雲端</button>
+                <button type="submit" class="btn btn-primary" id="btnSubmit" style="flex: 1;">儲存 / 更新資料至雲端</button>
                 <button type="button" class="btn btn-danger" id="btnClearData">清空所有雲端資料</button>
             </div>
         </form>
@@ -312,26 +314,25 @@
         <div class="board-container" id="timeBoardContainer"></div>
     </div>
 
-    <!-- 玩家角色剩餘微調 -->
+    <!-- 玩家角色剩餘微調與編輯 -->
     <div class="card">
         <div class="card-header-flex">
-            <h2>⚙️ 玩家角色【剩餘數量微調】</h2>
+            <h2>⚙️ 玩家資料編輯與剩餘微調</h2>
         </div>
         <div id="playerList"></div>
     </div>
-<footer>
-    <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.1</div>
-	<div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
-</footer>
-	
+
+    <footer>
+        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.2</div>
+        <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
+    </footer>
 </div>
 
 <!-- Firebase SDK (Modular ESM) -->
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getDatabase, ref, set, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import { getDatabase, ref, set, onValue, remove, update, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-    // 使用你提供的 Firebase Config
     const firebaseConfig = {
         apiKey: "AIzaSyA3ja4Ze-6N6ZWq8jjfCmTxGKt1jPh6l14",
         authDomain: "bossschedule-da67c.firebaseapp.com",
@@ -398,13 +399,15 @@
         }
     };
 
-    // 表單送出至 Firebase
-    document.getElementById('signupForm').addEventListener('submit', (e) => {
+    // 表單送出至 Firebase（包含修改時間與自動退團處理）
+    document.getElementById('signupForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('playerName').value.trim();
         const dCount = parseInt(document.getElementById('dCount').value) || 0;
         const sCount = parseInt(document.getElementById('sCount').value) || 0;
         const note = document.getElementById('note').value.trim();
+
+        if (!name) return;
 
         let schedule = {};
         daysArr.forEach(day => {
@@ -415,23 +418,98 @@
             }
         });
 
-        // 以玩家名稱作為 Key，若同名則覆蓋更新
+        // 檢查該玩家先前是否已經存在
+        const existingPlayer = globalPlayers.find(p => p.name === name);
+        
+        let remD = dCount;
+        let remS = sCount;
+
+        if (existingPlayer) {
+            // 讀取副本團資料 (raids)
+            const raidsSnap = await get(ref(db, 'raids'));
+            const raidsData = raidsSnap.val() || {};
+
+            let removedRaidCount = 0;
+            const updates = {};
+
+            // 走訪所有副本團，查看該玩家是否被排入
+            Object.keys(raidsData).forEach(raidId => {
+                const raid = raidsData[raidId];
+                if (raid.members && Array.isArray(raid.members)) {
+                    const isInRaid = raid.members.some(m => m.playerName === name);
+                    if (isInRaid) {
+                        // 自動剔除該玩家
+                        const newMembers = raid.members.filter(m => m.playerName !== name);
+                        updates[`raids/${raidId}/members`] = newMembers;
+                        removedRaidCount++;
+                    }
+                }
+            });
+
+            // 若玩家有在已排團的名單內，進行自動退團與提示
+            if (removedRaidCount > 0) {
+                await update(ref(db), updates);
+                alert(`⚠️ 注意：偵測到您先前已排入 ${removedRaidCount} 個副本團！\n\n因您變更了時間/資料，系統已自動將您從原本的團卡中退團。\n請務必自行聯繫團長說明並重新排團！`);
+            } else {
+                alert('✅ 個人時間/資料更新成功！');
+            }
+        } else {
+            alert('🎉 報名登記成功！');
+        }
+
+        // 寫入/覆蓋玩家最新資料
         const pRef = ref(db, 'players/' + name);
         set(pRef, {
             name,
             totalD: dCount,
-            remD: dCount,
+            remD: remD,
             totalS: sCount,
-            remS: sCount,
+            remS: remS,
             schedule,
             note
         }).then(() => {
             document.getElementById('signupForm').reset();
             renderDayInputs();
+            document.getElementById('formTitle').innerText = '填寫報名 / 修改時間資訊';
+            document.getElementById('btnSubmit').innerText = '儲存 / 更新資料至雲端';
         });
     });
 
-    // 監聽 Firebase 雲端資料（實時同步）
+    // 快捷編輯玩家資料
+    window.editPlayer = function(name) {
+        const player = globalPlayers.find(p => p.name === name);
+        if (!player) return;
+
+        document.getElementById('playerName').value = player.name;
+        document.getElementById('dCount').value = player.totalD;
+        document.getElementById('sCount').value = player.totalS;
+        document.getElementById('note').value = player.note || '';
+
+        renderDayInputs(); // 重置
+
+        if (player.schedule) {
+            daysArr.forEach(day => {
+                if (player.schedule[day]) {
+                    const chk = document.getElementById(`chk_${day}`);
+                    chk.checked = true;
+                    toggleDay(day);
+
+                    if (player.schedule[day] === "All Day") {
+                        document.getElementById(`allday_${day}`).checked = true;
+                        toggleAllDay(day);
+                    } else {
+                        document.getElementById(`time_${day}`).value = player.schedule[day];
+                    }
+                }
+            });
+        }
+
+        document.getElementById('formTitle').innerText = `✏️ 正在修改【${player.name}】的報名時間`;
+        document.getElementById('btnSubmit').innerText = '確認修改時間（異動將自動退團）';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    // 監聽 Firebase 雲端資料
     onValue(playersRef, (snapshot) => {
         const data = snapshot.val();
         globalPlayers = data ? Object.values(data) : [];
@@ -439,7 +517,7 @@
         renderPlayerList(globalPlayers);
     });
 
-    // 微調剩餘角數量
+    // 微調剩餘數量
     window.updateRemaining = function(name, role, newValue) {
         let val = Math.max(0, parseInt(newValue) || 0);
         const updates = {};
@@ -540,6 +618,8 @@
                     </div>
 
                     <div style="display:flex; align-items:center; gap:8px;">
+                        <button class="btn btn-warning btn-sm" onclick="editPlayer('${p.name}')">修改時間</button>
+
                         <div class="count-adjuster">
                             <span class="badge badge-d">剩餘 D</span>
                             <input type="number" value="${p.remD}" min="0" onchange="updateRemaining('${p.name}', 'D', this.value)">
