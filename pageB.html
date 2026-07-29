@@ -51,13 +51,21 @@
             box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
         }
 
-        .card h2 {
-            font-size: 1.2rem;
-            margin-top: 0;
+        .card-header-flex {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
             margin-bottom: 16px;
-            color: #93c5fd;
             border-bottom: 1px solid var(--card-border);
             padding-bottom: 8px;
+        }
+
+        .card-header-flex h2 {
+            font-size: 1.2rem;
+            margin: 0;
+            color: #93c5fd;
+            border-bottom: none;
+            padding-bottom: 0;
         }
 
         .form-row {
@@ -106,6 +114,8 @@
         .btn-warning:hover { background-color: #d97706; }
         .btn-danger { background-color: #dc2626; color: white; }
         .btn-danger:hover { background-color: #b91c1c; }
+        .btn-success { background-color: #10b981; color: white; }
+        .btn-success:hover { background-color: #059669; }
         .btn-secondary { background-color: #64748b; color: white; }
         .btn-secondary:hover { background-color: #475569; }
         .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
@@ -264,7 +274,9 @@
 
     <!-- 創建副本小卡表單 -->
     <div class="card">
-        <h2>➕ 創建新副本小卡</h2>
+        <div class="card-header-flex">
+            <h2>➕ 創建新副本小卡</h2>
+        </div>
         <form id="createRaidForm">
             <div class="form-row">
                 <div class="form-group" style="max-width: 150px;">
@@ -298,7 +310,10 @@
 
     <!-- 副本小卡展示區 -->
     <div class="card">
-        <h2>📋 已創建副本團隊</h2>
+        <div class="card-header-flex">
+            <h2>📋 已創建副本團隊</h2>
+            <button class="btn btn-danger btn-sm" onclick="clearAllRaidCards()">🗑️ 一鍵清除所有卡片</button>
+        </div>
         <div class="raid-cards-grid" id="raidCardsContainer"></div>
     </div>
 	
@@ -444,7 +459,45 @@
         });
     });
 
-    // 刪除副本小卡（並返還角色剩餘數）
+    // 一鍵清除所有副本卡片 (並自動歸還所有玩家角色數)
+    window.clearAllRaidCards = function() {
+        if (raidCards.length === 0) {
+            alert("目前沒有任何副本卡片可清除！");
+            return;
+        }
+
+        if (!confirm("⚠️ 警告：確定要清除所有副本卡片嗎？\n清空後已加入的角色次數將會全數歸還補回！")) return;
+
+        const updates = {};
+
+        // 整理並歸還所有小卡中已消耗的角色數
+        raidCards.forEach(raid => {
+            if (raid.members) {
+                raid.members.forEach(m => {
+                    const playerKey = `players/${m.playerName}`;
+                    const p = playersData.find(x => x.name === m.playerName);
+                    if (p) {
+                        if (m.role === 'D') {
+                            const currentD = updates[`${playerKey}/remD`] !== undefined ? updates[`${playerKey}/remD`] : (p.remD || 0);
+                            updates[`${playerKey}/remD`] = currentD + 1;
+                        }
+                        if (m.role === 'S') {
+                            const currentS = updates[`${playerKey}/remS`] !== undefined ? updates[`${playerKey}/remS`] : (p.remS || 0);
+                            updates[`${playerKey}/remS`] = currentS + 1;
+                        }
+                    }
+                });
+            }
+        });
+
+        // 1. 批量更新歸還的角色數
+        // 2. 清空 raids 節點
+        update(ref(db), updates).then(() => {
+            remove(ref(db, 'raids'));
+        });
+    };
+
+    // 刪除單張副本小卡（並返還角色剩餘數）
     window.deleteRaidCard = function(raidId) {
         if (!confirm("確定要刪除此副本小卡嗎？已選玩家的角色剩餘數將會自動補回雲端。")) return;
 
@@ -488,14 +541,13 @@
             return;
         }
 
-        // 防重複檢查 (雖然選單已過濾，多加一層安全檢查)
+        // 防重複檢查
         if (members.some(m => m.playerName === playerName)) {
             alert(`${playerName} 已經在這個副本團隊中了！`);
             return;
         }
 
-        // 功能 2: 時間衝突檢查
-        // 檢查該玩家是否在同一天、同時間已參加了其他團
+        // 時間衝突檢查
         const conflictRaid = raidCards.find(r => 
             r.id !== raidId && 
             r.day === raid.day && 
@@ -565,7 +617,7 @@
             const countS = members.filter(m => m.role === 'S').length;
             const totalCount = members.length;
 
-            // 功能 1: 自動連動與過濾 (過濾掉已存在於該副本成員名單中的玩家)
+            // 自動過濾已在成員名單內的玩家
             const availablePlayers = playersData.filter(p => 
                 p.schedule && 
                 p.schedule[raid.day] && 
