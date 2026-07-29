@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>失落的方舟 副本排團系統</title>
+	<link rel="icon" href="favicon.png" type="image/png">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --card-border: #334155;
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --accent-d: #ef4444;
+            --accent-s: #10b981;
+            --text-main: #f8fafc;
+            --text-sub: #94a3b8;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px 10px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        header h1 {
+            font-size: 1.8rem;
+            color: #60a5fa;
+            margin-bottom: 4px;
+        }
+
+        .header-nav-btn {
+            display: inline-block;
+            margin-top: 10px;
+            background: #10b981;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 6px;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 0.9rem;
+            transition: background 0.2s;
+        }
+        .header-nav-btn:hover {
+            background: #059669;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .card-header-flex {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 8px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .card h2 {
+            font-size: 1.2rem;
+            margin: 0;
+            color: #93c5fd;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+
+        .form-group {
+            flex: 1;
+            min-width: 160px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 5px;
+            color: var(--text-main);
+        }
+
+        input[type="text"], input[type="number"], textarea {
+            width: 100%;
+            padding: 8px 10px;
+            background-color: #0f172a;
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            color: #fff;
+            box-sizing: border-box;
+            font-size: 0.9rem;
+        }
+
+        .days-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .day-card {
+            background: #0f172a;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 8px;
+        }
+
+        .allday-box {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.75rem;
+            color: #cbd5e1;
+            margin-top: 4px;
+            cursor: pointer;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: none;
+            font-weight: bold;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-primary:hover { background-color: var(--primary-hover); }
+        .btn-danger { background-color: #dc2626; color: white; }
+        .btn-danger:hover { background-color: #b91c1c; }
+        .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
+
+        .badge {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: bold;
+        }
+        .badge-d { background: rgba(239, 68, 68, 0.2); color: var(--accent-d); border: 1px solid var(--accent-d); }
+        .badge-s { background: rgba(16, 185, 129, 0.2); color: var(--accent-s); border: 1px solid var(--accent-s); }
+
+        .board-container {
+            display: flex;
+            gap: 12px;
+            overflow-x: auto;
+            padding-bottom: 10px;
+        }
+
+        .board-column {
+            flex: 1;
+            min-width: 170px;
+            background: #0f172a;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .board-column-header {
+            background: #1e293b;
+            padding: 10px;
+            border-bottom: 1px solid var(--card-border);
+            text-align: center;
+            border-radius: 8px 8px 0 0;
+        }
+
+        .board-column-header .day-title {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #f1f5f9;
+        }
+
+        .board-player-list {
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            flex: 1;
+        }
+
+        .board-player-card {
+            background: #131d31;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            padding: 8px 10px;
+        }
+
+        .board-player-name {
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: #f8fafc;
+            margin-bottom: 2px;
+        }
+
+        .board-player-time {
+            font-size: 0.75rem;
+            color: #60a5fa;
+            margin-bottom: 4px;
+        }
+
+        .board-player-badges {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .player-item {
+            background: #0f172a;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 10px 14px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .count-adjuster {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: #1e293b;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        .count-adjuster input {
+            width: 45px;
+            text-align: center;
+            padding: 2px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>失落的方舟 副本排團系統</h1>
+        <p>玩家時間登記與角色管理看板</p>
+        <a href="pageB.html" class="header-nav-btn">前往排團控制台 🚀</a>
+    </header>
+
+    <!-- 玩家報名表單 -->
+    <div class="card">
+        <div class="card-header-flex">
+            <h2>填寫報名資訊</h2>
+        </div>
+        <form id="signupForm">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="playerName">玩家名稱 / Discord ID</label>
+                    <input type="text" id="playerName" placeholder="例如：Rnini是給" required>
+                </div>
+                <div class="form-group" style="max-width: 140px;">
+                    <label for="dCount">總輸出角色 (D)</label>
+                    <input type="number" id="dCount" min="0" value="0" required>
+                </div>
+                <div class="form-group" style="max-width: 140px;">
+                    <label for="sCount">總輔助角色 (S)</label>
+                    <input type="number" id="sCount" min="0" value="0" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>可進行副本時間 (可勾選 All Day 或填寫時間)</label>
+                <div class="days-grid" id="daysContainer"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="note">備註</label>
+                <textarea id="note" rows="1" placeholder="例如：有小隻6寶龍務必備註."></textarea>
+            </div>
+
+            <div style="display: flex; gap: 10px;">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">儲存 / 更新資料至雲端</button>
+                <button type="button" class="btn btn-danger" id="btnClearData">清空所有雲端資料</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- 橫向日期名單 -->
+    <div class="card">
+        <div class="card-header-flex">
+            <h2>📅 可行時間玩家名單</h2>
+            <a href="pageB.html" class="btn btn-primary btn-sm" style="background-color: #10b981; text-decoration: none;">前往排團 ➔</a>
+        </div>
+        <div class="board-container" id="timeBoardContainer"></div>
+    </div>
+
+    <!-- 玩家角色剩餘微調 -->
+    <div class="card">
+        <div class="card-header-flex">
+            <h2>⚙️ 玩家角色【剩餘數量微調】</h2>
+        </div>
+        <div id="playerList"></div>
+    </div>
+<footer>
+    <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.1</div>
+	<div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
+</footer>
+	
+</div>
+
+<!-- Firebase SDK (Modular ESM) -->
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getDatabase, ref, set, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+    // 使用你提供的 Firebase Config
+    const firebaseConfig = {
+        apiKey: "AIzaSyA3ja4Ze-6N6ZWq8jjfCmTxGKt1jPh6l14",
+        authDomain: "bossschedule-da67c.firebaseapp.com",
+        databaseURL: "https://bossschedule-da67c-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "bossschedule-da67c",
+        storageBucket: "bossschedule-da67c.firebasestorage.app",
+        messagingSenderId: "708815810822",
+        appId: "1:708815810822:web:68ca6c64639b2bdfd1ae87",
+        measurementId: "G-7VN2HSCE39"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const playersRef = ref(db, 'players');
+
+    const daysArr = ["四", "五", "六", "日", "一", "二", "三"];
+    let globalPlayers = [];
+
+    // 初始化渲染日期區
+    function renderDayInputs() {
+        const container = document.getElementById('daysContainer');
+        container.innerHTML = '';
+        daysArr.forEach(day => {
+            const html = `
+                <div class="day-card" id="card_${day}">
+                    <div style="display:flex; align-items:center; gap:4px; font-weight:bold; margin-bottom:4px;">
+                        <input type="checkbox" id="chk_${day}" onchange="toggleDay('${day}')">
+                        <span>週${day}</span>
+                    </div>
+                    <input type="text" id="time_${day}" placeholder="20:00-24:00" disabled style="font-size:0.8rem; padding:4px;">
+                    <label class="allday-box">
+                        <input type="checkbox" id="allday_${day}" disabled onchange="toggleAllDay('${day}')"> All Day
+                    </label>
+                </div>
+            `;
+            container.innerHTML += html;
+        });
+    }
+
+    window.toggleDay = function(day) {
+        const isChecked = document.getElementById(`chk_${day}`).checked;
+        const timeInput = document.getElementById(`time_${day}`);
+        const allDayChk = document.getElementById(`allday_${day}`);
+
+        allDayChk.disabled = !isChecked;
+        if (!isChecked) {
+            allDayChk.checked = false;
+            timeInput.disabled = true;
+            timeInput.value = '';
+        } else {
+            timeInput.disabled = allDayChk.checked;
+        }
+    };
+
+    window.toggleAllDay = function(day) {
+        const isAllDay = document.getElementById(`allday_${day}`).checked;
+        const timeInput = document.getElementById(`time_${day}`);
+        if (isAllDay) {
+            timeInput.value = "All Day";
+            timeInput.disabled = true;
+        } else {
+            timeInput.value = "";
+            timeInput.disabled = false;
+        }
+    };
+
+    // 表單送出至 Firebase
+    document.getElementById('signupForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('playerName').value.trim();
+        const dCount = parseInt(document.getElementById('dCount').value) || 0;
+        const sCount = parseInt(document.getElementById('sCount').value) || 0;
+        const note = document.getElementById('note').value.trim();
+
+        let schedule = {};
+        daysArr.forEach(day => {
+            if (document.getElementById(`chk_${day}`).checked) {
+                const isAllDay = document.getElementById(`allday_${day}`).checked;
+                const timeStr = document.getElementById(`time_${day}`).value.trim();
+                schedule[day] = isAllDay ? "All Day" : (timeStr || "全天/未定");
+            }
+        });
+
+        // 以玩家名稱作為 Key，若同名則覆蓋更新
+        const pRef = ref(db, 'players/' + name);
+        set(pRef, {
+            name,
+            totalD: dCount,
+            remD: dCount,
+            totalS: sCount,
+            remS: sCount,
+            schedule,
+            note
+        }).then(() => {
+            document.getElementById('signupForm').reset();
+            renderDayInputs();
+        });
+    });
+
+    // 監聽 Firebase 雲端資料（實時同步）
+    onValue(playersRef, (snapshot) => {
+        const data = snapshot.val();
+        globalPlayers = data ? Object.values(data) : [];
+        renderBoard(globalPlayers);
+        renderPlayerList(globalPlayers);
+    });
+
+    // 微調剩餘角數量
+    window.updateRemaining = function(name, role, newValue) {
+        let val = Math.max(0, parseInt(newValue) || 0);
+        const updates = {};
+        updates[`players/${name}/${role === 'D' ? 'remD' : 'remS'}`] = val;
+        update(ref(db), updates);
+    };
+
+    // 刪除玩家
+    window.deletePlayer = function(name) {
+        if (confirm(`確定要刪除 ${name} 嗎？`)) {
+            remove(ref(db, 'players/' + name));
+        }
+    };
+
+    // 清空資料
+    document.getElementById('btnClearData').addEventListener('click', () => {
+        if (confirm("⚠️ 確定要清空 Firebase 雲端上的所有玩家資料嗎？")) {
+            remove(playersRef);
+        }
+    });
+
+    function renderBoard(players) {
+        const container = document.getElementById('timeBoardContainer');
+        if (players.length === 0) {
+            container.innerHTML = '<p style="color: var(--text-sub); text-align: center; width: 100%;">目前雲端無報名資料。</p>';
+            return;
+        }
+
+        let html = '';
+        daysArr.forEach(day => {
+            let dayPlayers = players.filter(p => p.schedule && p.schedule[day]);
+
+            html += `
+                <div class="board-column">
+                    <div class="board-column-header">
+                        <div class="day-title">週${day}</div>
+                    </div>
+                    <div class="board-player-list">
+            `;
+
+            if (dayPlayers.length === 0) {
+                html += `<div style="text-align:center; color: var(--text-sub); font-size:0.8rem; margin-top:10px;">無人勾選</div>`;
+            } else {
+                dayPlayers.forEach(p => {
+                    let timeStr = p.schedule[day];
+                    html += `
+                        <div class="board-player-card">
+                            <div class="board-player-name">${p.name}</div>
+                            <div class="board-player-time">🕒 ${timeStr}</div>
+                            <div class="board-player-badges">
+                                <div>
+                                    <span class="badge badge-d">${p.remD}D</span>
+                                    <span class="badge badge-s">${p.remS}S</span>
+                                </div>
+                                ${p.note ? `<span style="font-size:0.7rem; color:var(--text-sub);" title="${p.note}">💬 備註</span>` : ''}
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            html += `
+                    </div>
+                </div>
+            `;
+        });
+
+        container.innerHTML = html;
+    }
+
+    function renderPlayerList(players) {
+        const container = document.getElementById('playerList');
+        if (players.length === 0) {
+            container.innerHTML = '<p style="color: var(--text-sub);">目前無玩家資料。</p>';
+            return;
+        }
+
+        players.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+
+        let html = '';
+        players.forEach(p => {
+            let scheduleStr = Object.entries(p.schedule || {})
+                .map(([day, time]) => `週${day}(${time})`).join(', ');
+
+            html += `
+                <div class="player-item">
+                    <div style="flex:1;">
+                        <div style="font-weight:bold; font-size:0.95rem; color:#f1f5f9;">
+                            ${p.name}
+                            <span style="font-size:0.8rem; color:var(--text-sub); font-weight:normal; margin-left:6px;">
+                                (初始報名: ${p.totalD}D ${p.totalS}S)
+                            </span>
+                        </div>
+                        <div style="font-size:0.8rem; color:var(--text-sub); margin-top:2px;">
+                            ${scheduleStr ? `📅 ${scheduleStr}` : '未勾選時間'} 
+                            ${p.note ? `| 💬 ${p.note}` : ''}
+                        </div>
+                    </div>
+
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <div class="count-adjuster">
+                            <span class="badge badge-d">剩餘 D</span>
+                            <input type="number" value="${p.remD}" min="0" onchange="updateRemaining('${p.name}', 'D', this.value)">
+                        </div>
+
+                        <div class="count-adjuster">
+                            <span class="badge badge-s">剩餘 S</span>
+                            <input type="number" value="${p.remS}" min="0" onchange="updateRemaining('${p.name}', 'S', this.value)">
+                        </div>
+
+                        <button class="btn btn-danger btn-sm" onclick="deletePlayer('${p.name}')">刪除</button>
+                    </div>
+                </div>
+            `;
+        });
+
+        container.innerHTML = html;
+    }
+
+    renderDayInputs();
+</script>
+
+</body>
+</html>
