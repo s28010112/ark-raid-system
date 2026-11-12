@@ -14,6 +14,7 @@
             --primary-hover: #2563eb;
             --accent-d: #ef4444;
             --accent-s: #10b981;
+            --accent-cp: #f59e0b;
             --text-main: #f8fafc;
             --text-sub: #94a3b8;
         }
@@ -34,7 +35,6 @@
         header {
             text-align: center;
             margin-bottom: 20px;
-            position: relative;
         }
 
         header h1 {
@@ -55,9 +55,7 @@
             font-size: 0.9rem;
             transition: background 0.2s;
         }
-        .header-nav-btn:hover {
-            background: #059669;
-        }
+        .header-nav-btn:hover { background: #059669; }
 
         .card {
             background-color: var(--card-bg);
@@ -94,7 +92,7 @@
 
         .form-group {
             flex: 1;
-            min-width: 160px;
+            min-width: 140px;
         }
 
         label {
@@ -114,6 +112,28 @@
             color: #fff;
             box-sizing: border-box;
             font-size: 0.9rem;
+        }
+
+        /* 動態角色輸入區塊 */
+        .char-inputs-wrapper {
+            background: #0f172a;
+            border: 1px dashed var(--card-border);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 15px;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 10px;
+        }
+
+        .char-input-card {
+            background: #131d31;
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: 8px 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
 
         .days-grid {
@@ -161,9 +181,12 @@
             border-radius: 4px;
             font-size: 0.75rem;
             font-weight: bold;
+            white-space: nowrap;
         }
         .badge-d { background: rgba(239, 68, 68, 0.2); color: var(--accent-d); border: 1px solid var(--accent-d); }
         .badge-s { background: rgba(16, 185, 129, 0.2); color: var(--accent-s); border: 1px solid var(--accent-s); }
+        .badge-cp { background: rgba(245, 158, 11, 0.2); color: var(--accent-cp); border: 1px solid var(--accent-cp); }
+        .badge-used { background: rgba(100, 116, 139, 0.2); color: #94a3b8; border: 1px solid #475569; text-decoration: line-through; }
 
         .board-container {
             display: flex;
@@ -174,7 +197,7 @@
 
         .board-column {
             flex: 1;
-            min-width: 170px;
+            min-width: 190px;
             background: #0f172a;
             border: 1px solid var(--card-border);
             border-radius: 8px;
@@ -221,20 +244,21 @@
         .board-player-time {
             font-size: 0.75rem;
             color: #60a5fa;
-            margin-bottom: 4px;
+            margin-bottom: 6px;
         }
 
-        .board-player-badges {
+        .char-tag-list {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-top: 4px;
         }
 
         .player-item {
             background: #0f172a;
             border: 1px solid var(--card-border);
             border-radius: 8px;
-            padding: 10px 14px;
+            padding: 12px 14px;
             margin-bottom: 8px;
             display: flex;
             justify-content: space-between;
@@ -243,18 +267,11 @@
             gap: 10px;
         }
 
-        .count-adjuster {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            background: #1e293b;
-            padding: 2px 6px;
-            border-radius: 4px;
-        }
-        .count-adjuster input {
-            width: 45px;
+        footer {
             text-align: center;
-            padding: 2px;
+            margin-top: 30px;
+            color: var(--text-sub);
+            font-size: 0.85rem;
         }
     </style>
 </head>
@@ -263,14 +280,13 @@
 <div class="container">
     <header>
         <h1>失落的方舟 副本排團系統</h1>
-        <p>玩家時間登記與角色管理看板</p>
         <a href="pageB.html" class="header-nav-btn">前往排團控制台 🚀</a>
     </header>
 
     <!-- 玩家報名/修改表單 -->
     <div class="card">
         <div class="card-header-flex">
-            <h2 id="formTitle">填寫報名 / 修改時間資訊</h2>
+            <h2 id="formTitle">填寫報名 / 修改時間與角色資訊</h2>
         </div>
         <form id="signupForm">
             <div class="form-row">
@@ -280,12 +296,18 @@
                 </div>
                 <div class="form-group" style="max-width: 140px;">
                     <label for="dCount">總輸出角色 (D)</label>
-                    <input type="number" id="dCount" min="0" value="0" required>
+                    <input type="number" id="dCount" min="0" max="12" value="0" required onchange="generateCharacterInputs()" oninput="generateCharacterInputs()">
                 </div>
                 <div class="form-group" style="max-width: 140px;">
                     <label for="sCount">總輔助角色 (S)</label>
-                    <input type="number" id="sCount" min="0" value="0" required>
+                    <input type="number" id="sCount" min="0" max="12" value="0" required onchange="generateCharacterInputs()" oninput="generateCharacterInputs()">
                 </div>
+            </div>
+
+            <!-- 動態產生的角色明細區塊 -->
+            <div id="charDetailsSection" style="display: none;">
+                <label>請填寫各角色對應的【職業名稱】與【戰力 (CP)】</label>
+                <div class="char-inputs-wrapper" id="charInputsContainer"></div>
             </div>
 
             <div class="form-group">
@@ -293,7 +315,7 @@
                 <div class="days-grid" id="daysContainer"></div>
             </div>
 
-            <div class="form-group">
+            <div class="form-group" style="margin-bottom: 12px;">
                 <label for="note">備註</label>
                 <textarea id="note" rows="1" placeholder="例如：有小隻6寶龍務必備註."></textarea>
             </div>
@@ -314,16 +336,16 @@
         <div class="board-container" id="timeBoardContainer"></div>
     </div>
 
-    <!-- 玩家角色剩餘微調與編輯 -->
+    <!-- 玩家資料列表 -->
     <div class="card">
         <div class="card-header-flex">
-            <h2>⚙️ 玩家資料編輯與剩餘微調</h2>
+            <h2>⚙️ 已登記玩家與角色戰力總覽</h2>
         </div>
         <div id="playerList"></div>
     </div>
 
     <footer>
-        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.2</div>
+        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.5 </div>
         <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
     </footer>
 </div>
@@ -351,12 +373,75 @@
     const daysArr = ["四", "五", "六", "日", "一", "二", "三"];
     let globalPlayers = [];
 
-    // 初始化渲染日期區
+    // 動態產生角色職業與戰力輸入框 (保留已輸入的值)
+    window.generateCharacterInputs = function(prefillChars = null) {
+        const dCount = Math.min(12, Math.max(0, parseInt(document.getElementById('dCount').value) || 0));
+        const sCount = Math.min(12, Math.max(0, parseInt(document.getElementById('sCount').value) || 0));
+        const section = document.getElementById('charDetailsSection');
+        const container = document.getElementById('charInputsContainer');
+
+        if (dCount === 0 && sCount === 0) {
+            section.style.display = 'none';
+            container.innerHTML = '';
+            return;
+        }
+
+        // 暫存畫面上已填寫的資料，避免調整數量時清空前面打的字
+        const currentD = [];
+        const currentS = [];
+        if (!prefillChars) {
+            container.querySelectorAll('.char-input-card[data-role="D"]').forEach(card => {
+                currentD.push({
+                    job: card.querySelector('.char-job').value,
+                    cp: card.querySelector('.char-cp').value
+                });
+            });
+            container.querySelectorAll('.char-input-card[data-role="S"]').forEach(card => {
+                currentS.push({
+                    job: card.querySelector('.char-job').value,
+                    cp: card.querySelector('.char-cp').value
+                });
+            });
+        } else {
+            prefillChars.filter(c => c.role === 'D').forEach(c => currentD.push(c));
+            prefillChars.filter(c => c.role === 'S').forEach(c => currentS.push(c));
+        }
+
+        section.style.display = 'block';
+        let html = '';
+
+        // 產生輸出 (D) 欄位
+        for (let i = 0; i < dCount; i++) {
+            const saved = currentD[i] || { job: '', cp: '' };
+            html += `
+                <div class="char-input-card" data-role="D" data-index="${i}">
+                    <span class="badge badge-d">D${i + 1}</span>
+                    <input type="text" class="char-job" placeholder="職業 (例:武神)" value="${saved.job}" required style="flex: 1.2;">
+                    <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${saved.cp}" required style="flex: 1;">
+                </div>
+            `;
+        }
+
+        // 產生輔助 (S) 欄位
+        for (let i = 0; i < sCount; i++) {
+            const saved = currentS[i] || { job: '', cp: '' };
+            html += `
+                <div class="char-input-card" data-role="S" data-index="${i}">
+                    <span class="badge badge-s">S${i + 1}</span>
+                    <input type="text" class="char-job" placeholder="職業 (例:詩人)" value="${saved.job}" required style="flex: 1.2;">
+                    <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${saved.cp}" required style="flex: 1;">
+                </div>
+            `;
+        }
+
+        container.innerHTML = html;
+    };
+
     function renderDayInputs() {
         const container = document.getElementById('daysContainer');
         container.innerHTML = '';
         daysArr.forEach(day => {
-            const html = `
+            container.innerHTML += `
                 <div class="day-card" id="card_${day}">
                     <div style="display:flex; align-items:center; gap:4px; font-weight:bold; margin-bottom:4px;">
                         <input type="checkbox" id="chk_${day}" onchange="toggleDay('${day}')">
@@ -368,7 +453,6 @@
                     </label>
                 </div>
             `;
-            container.innerHTML += html;
         });
     }
 
@@ -399,7 +483,7 @@
         }
     };
 
-    // 表單送出至 Firebase（包含修改時間與自動退團處理）
+    // 表單送出
     document.getElementById('signupForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('playerName').value.trim();
@@ -408,6 +492,21 @@
         const note = document.getElementById('note').value.trim();
 
         if (!name) return;
+
+        // 收集所有動態角色資料
+        const characters = [];
+        document.querySelectorAll('#charInputsContainer .char-input-card').forEach((card, idx) => {
+            const role = card.getAttribute('data-role');
+            const job = card.querySelector('.char-job').value.trim() || (role === 'D' ? '輸出' : '輔助');
+            const cp = parseInt(card.querySelector('.char-cp').value) || 0;
+            characters.push({
+                id: `${role}_${idx}_${Date.now()}`,
+                role,
+                job,
+                cp,
+                used: false
+            });
+        });
 
         let schedule = {};
         daysArr.forEach(day => {
@@ -418,75 +517,67 @@
             }
         });
 
-        // 檢查該玩家先前是否已經存在
         const existingPlayer = globalPlayers.find(p => p.name === name);
-        
-        let remD = dCount;
-        let remS = sCount;
 
         if (existingPlayer) {
-            // 讀取副本團資料 (raids)
             const raidsSnap = await get(ref(db, 'raids'));
             const raidsData = raidsSnap.val() || {};
-
             let removedRaidCount = 0;
             const updates = {};
 
-            // 走訪所有副本團，查看該玩家是否被排入
             Object.keys(raidsData).forEach(raidId => {
                 const raid = raidsData[raidId];
                 if (raid.members && Array.isArray(raid.members)) {
-                    const isInRaid = raid.members.some(m => m.playerName === name);
-                    if (isInRaid) {
-                        // 自動剔除該玩家
-                        const newMembers = raid.members.filter(m => m.playerName !== name);
-                        updates[`raids/${raidId}/members`] = newMembers;
+                    if (raid.members.some(m => m.playerName === name)) {
+                        updates[`raids/${raidId}/members`] = raid.members.filter(m => m.playerName !== name);
                         removedRaidCount++;
                     }
                 }
             });
 
-            // 若玩家有在已排團的名單內，進行自動退團與提示
             if (removedRaidCount > 0) {
                 await update(ref(db), updates);
-                alert(`⚠️ 注意：偵測到您先前已排入 ${removedRaidCount} 個副本團！\n\n因您變更了時間/資料，系統已自動將您從原本的團卡中退團。\n請務必自行聯繫團長說明並重新排團！`);
+                alert(`⚠️ 注意：您已從 ${removedRaidCount} 個副本團中自動退團（因更新了個人角色與時間資訊）。`);
             } else {
-                alert('✅ 個人時間/資料更新成功！');
+                alert('✅ 個人資訊與角色更新成功！');
             }
         } else {
             alert('🎉 報名登記成功！');
         }
 
-        // 寫入/覆蓋玩家最新資料
         const pRef = ref(db, 'players/' + name);
         set(pRef, {
             name,
             totalD: dCount,
-            remD: remD,
+            remD: dCount,
             totalS: sCount,
-            remS: remS,
+            remS: sCount,
+            characters,
             schedule,
             note
         }).then(() => {
             document.getElementById('signupForm').reset();
+            generateCharacterInputs();
             renderDayInputs();
-            document.getElementById('formTitle').innerText = '填寫報名 / 修改時間資訊';
+            document.getElementById('formTitle').innerText = '填寫報名 / 修改時間與角色資訊';
             document.getElementById('btnSubmit').innerText = '儲存 / 更新資料至雲端';
         });
     });
 
-    // 快捷編輯玩家資料
+    // 快捷帶入編輯
     window.editPlayer = function(name) {
         const player = globalPlayers.find(p => p.name === name);
         if (!player) return;
 
         document.getElementById('playerName').value = player.name;
-        document.getElementById('dCount').value = player.totalD;
-        document.getElementById('sCount').value = player.totalS;
+        document.getElementById('dCount').value = player.totalD || 0;
+        document.getElementById('sCount').value = player.totalS || 0;
         document.getElementById('note').value = player.note || '';
 
-        renderDayInputs(); // 重置
+        // 帶入角色職業與戰力
+        generateCharacterInputs(player.characters || []);
 
+        renderDayInputs();
         if (player.schedule) {
             daysArr.forEach(day => {
                 if (player.schedule[day]) {
@@ -504,12 +595,11 @@
             });
         }
 
-        document.getElementById('formTitle').innerText = `✏️ 正在修改【${player.name}】的報名時間`;
-        document.getElementById('btnSubmit').innerText = '確認修改時間（異動將自動退團）';
+        document.getElementById('formTitle').innerText = `✏️ 正在修改【${player.name}】的資料`;
+        document.getElementById('btnSubmit').innerText = '確認修改（異動將自動退團）';
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    // 監聽 Firebase 雲端資料
     onValue(playersRef, (snapshot) => {
         const data = snapshot.val();
         globalPlayers = data ? Object.values(data) : [];
@@ -517,29 +607,19 @@
         renderPlayerList(globalPlayers);
     });
 
-    // 微調剩餘數量
-    window.updateRemaining = function(name, role, newValue) {
-        let val = Math.max(0, parseInt(newValue) || 0);
-        const updates = {};
-        updates[`players/${name}/${role === 'D' ? 'remD' : 'remS'}`] = val;
-        update(ref(db), updates);
-    };
-
-    // 刪除玩家
     window.deletePlayer = function(name) {
         if (confirm(`確定要刪除 ${name} 嗎？`)) {
             remove(ref(db, 'players/' + name));
         }
     };
 
-    // 清空資料
     document.getElementById('btnClearData').addEventListener('click', () => {
-        if (confirm("⚠️ 確定要清空 Firebase 雲端上的所有玩家資料嗎？")) {
+        if (confirm("⚠️ 確定要清空雲端所有玩家資料嗎？")) {
             remove(playersRef);
         }
     });
 
-    function renderBoard(players) {
+	function renderBoard(players) {
         const container = document.getElementById('timeBoardContainer');
         if (players.length === 0) {
             container.innerHTML = '<p style="color: var(--text-sub); text-align: center; width: 100%;">目前雲端無報名資料。</p>';
@@ -563,16 +643,21 @@
             } else {
                 dayPlayers.forEach(p => {
                     let timeStr = p.schedule[day];
+                    // 計算剩餘 D 與 S 數量（相容新舊資料結構）
+                    const chars = p.characters || [];
+                    const remD = chars.length > 0 ? chars.filter(c => c.role === 'D' && !c.used).length : (p.remD ?? 0);
+                    const remS = chars.length > 0 ? chars.filter(c => c.role === 'S' && !c.used).length : (p.remS ?? 0);
+
                     html += `
                         <div class="board-player-card">
                             <div class="board-player-name">${p.name}</div>
                             <div class="board-player-time">🕒 ${timeStr}</div>
-                            <div class="board-player-badges">
-                                <div>
-                                    <span class="badge badge-d">${p.remD}D</span>
-                                    <span class="badge badge-s">${p.remS}S</span>
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+                                <div style="display:flex; gap:4px;">
+                                    <span class="badge badge-d">${remD}D</span>
+                                    <span class="badge badge-s">${remS}S</span>
                                 </div>
-                                ${p.note ? `<span style="font-size:0.7rem; color:var(--text-sub);" title="${p.note}">💬 備註</span>` : ''}
+                                ${p.note ? `<span style="font-size:0.72rem; color:var(--text-sub);" title="${p.note}">💬 備註</span>` : ''}
                             </div>
                         </div>
                     `;
@@ -602,34 +687,32 @@
             let scheduleStr = Object.entries(p.schedule || {})
                 .map(([day, time]) => `週${day}(${time})`).join(', ');
 
+            const chars = p.characters || [];
+            const charListHtml = chars.map(c => {
+                const roleBadge = c.role === 'D' ? 'badge-d' : 'badge-s';
+                const statusText = c.used ? ' (已排團)' : '';
+                return `<span class="badge ${c.used ? 'badge-used' : roleBadge}">${c.role} | ${c.job} : ${c.cp} CP${statusText}</span>`;
+            }).join(' ');
+
             html += `
                 <div class="player-item">
-                    <div style="flex:1;">
-                        <div style="font-weight:bold; font-size:0.95rem; color:#f1f5f9;">
+                    <div style="flex:1; min-width: 280px;">
+                        <div style="font-weight:bold; font-size:1rem; color:#f1f5f9; margin-bottom: 4px;">
                             ${p.name}
                             <span style="font-size:0.8rem; color:var(--text-sub); font-weight:normal; margin-left:6px;">
-                                (初始報名: ${p.totalD}D ${p.totalS}S)
+                                (剩餘可用: ${p.remD ?? 0}D / ${p.remS ?? 0}S)
                             </span>
                         </div>
-                        <div style="font-size:0.8rem; color:var(--text-sub); margin-top:2px;">
-                            ${scheduleStr ? `📅 ${scheduleStr}` : '未勾選時間'} 
-                            ${p.note ? `| 💬 ${p.note}` : ''}
+                        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                            ${charListHtml || '<span style="color:var(--text-sub); font-size:0.8rem;">無詳細角色資料</span>'}
+                        </div>
+                        <div style="font-size:0.8rem; color:var(--text-sub);">
+                            ${scheduleStr ? `📅 ${scheduleStr}` : '未勾選時間'} ${p.note ? `\vert{} 💬 ${p.note}` : ''}
                         </div>
                     </div>
 
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <button class="btn btn-warning btn-sm" onclick="editPlayer('${p.name}')">修改時間</button>
-
-                        <div class="count-adjuster">
-                            <span class="badge badge-d">剩餘 D</span>
-                            <input type="number" value="${p.remD}" min="0" onchange="updateRemaining('${p.name}', 'D', this.value)">
-                        </div>
-
-                        <div class="count-adjuster">
-                            <span class="badge badge-s">剩餘 S</span>
-                            <input type="number" value="${p.remS}" min="0" onchange="updateRemaining('${p.name}', 'S', this.value)">
-                        </div>
-
+                        <button class="btn btn-warning btn-sm" onclick="editPlayer('${p.name}')">修改資料與角色</button>
                         <button class="btn btn-danger btn-sm" onclick="deletePlayer('${p.name}')">刪除</button>
                     </div>
                 </div>
