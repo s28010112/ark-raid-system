@@ -14,6 +14,7 @@
             --primary-hover: #2563eb;
             --accent-d: #ef4444;
             --accent-s: #10b981;
+            --accent-cp: #f59e0b;
             --text-main: #f8fafc;
             --text-sub: #94a3b8;
         }
@@ -64,8 +65,6 @@
             font-size: 1.2rem;
             margin: 0;
             color: #93c5fd;
-            border-bottom: none;
-            padding-bottom: 0;
         }
 
         .form-row {
@@ -114,8 +113,6 @@
         .btn-warning:hover { background-color: #d97706; }
         .btn-danger { background-color: #dc2626; color: white; }
         .btn-danger:hover { background-color: #b91c1c; }
-        .btn-success { background-color: #10b981; color: white; }
-        .btn-success:hover { background-color: #059669; }
         .btn-secondary { background-color: #64748b; color: white; }
         .btn-secondary:hover { background-color: #475569; }
         .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
@@ -125,9 +122,11 @@
             border-radius: 4px;
             font-size: 0.75rem;
             font-weight: bold;
+            white-space: nowrap;
         }
         .badge-d { background: rgba(239, 68, 68, 0.2); color: var(--accent-d); border: 1px solid var(--accent-d); }
         .badge-s { background: rgba(16, 185, 129, 0.2); color: var(--accent-s); border: 1px solid var(--accent-s); }
+        .badge-cp { background: rgba(245, 158, 11, 0.2); color: var(--accent-cp); border: 1px solid var(--accent-cp); }
 
         .header-nav-btn {
             display: inline-block;
@@ -141,12 +140,11 @@
             font-size: 0.9rem;
             transition: background 0.2s;
         }
-        .header-nav-btn:hover {
-            background: #059669;
-        }
+        .header-nav-btn:hover { background: #059669; }
+
         .raid-cards-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
             gap: 16px;
         }
 
@@ -196,6 +194,7 @@
             gap: 8px;
             font-size: 0.85rem;
             align-items: center;
+            flex-wrap: wrap;
         }
 
         .player-slots {
@@ -216,21 +215,107 @@
 
         .slot-item .name {
             flex: 1;
-            font-size: 0.9rem;
+            font-size: 0.88rem;
             font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
         }
 
+        /* 優化後的兩段式選人區 */
         .add-player-box {
             background: #0f172a;
-            padding: 10px;
-            border-radius: 6px;
-            border: 1px dashed var(--card-border);
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid var(--card-border);
             display: flex;
             flex-direction: column;
             gap: 8px;
         }
 
-        /* 彈窗編輯 Modal 樣式 */
+        .filter-tabs {
+            display: flex;
+            gap: 4px;
+            background: #1e293b;
+            padding: 3px;
+            border-radius: 6px;
+        }
+
+        .filter-tab {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: var(--text-sub);
+            padding: 4px 6px;
+            font-size: 0.78rem;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .filter-tab.active {
+            background: var(--primary);
+            color: white;
+        }
+        .filter-tab.active-d {
+            background: var(--accent-d);
+            color: white;
+        }
+        .filter-tab.active-s {
+            background: var(--accent-s);
+            color: white;
+        }
+
+        .player-select-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .char-picker-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px;
+            margin-top: 2px;
+        }
+
+        .char-pick-btn {
+            background: #1e293b;
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: 6px 8px;
+            color: var(--text-main);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 3px;
+            text-align: left;
+            transition: all 0.15s;
+        }
+        .char-pick-btn:hover {
+            border-color: #60a5fa;
+            background: #26354d;
+            transform: translateY(-1px);
+        }
+        .char-pick-btn.role-d:hover { border-color: var(--accent-d); }
+        .char-pick-btn.role-s:hover { border-color: var(--accent-s); }
+
+        .char-pick-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            font-size: 0.85rem;
+            font-weight: bold;
+        }
+
+        .char-pick-cp {
+            font-size: 0.75rem;
+            color: #fbbf24;
+            font-weight: 600;
+        }
+
         .modal-overlay {
             position: fixed;
             top: 0; left: 0; right: 0; bottom: 0;
@@ -318,7 +403,7 @@
     </div>
 	
     <footer>
-        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.2</div>
+        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.5</div>
         <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
     </footer>
 
@@ -383,8 +468,9 @@
 
     let playersData = [];
     let raidCards = [];
+    // 保存每張副本卡的篩選狀態（避免 Firebase 更新時重置團長正在操作的畫面）
+    const cardFilterState = {};
 
-    // 實時監聽雲端 players 與 raidCards
     onValue(ref(db, 'players'), (snapshot) => {
         const data = snapshot.val();
         playersData = data ? Object.values(data) : [];
@@ -397,7 +483,6 @@
         renderRaidCards();
     });
 
-    // 建立新副本小卡
     document.getElementById('createRaidForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const day = document.getElementById('raidDay').value;
@@ -406,23 +491,20 @@
         const note = document.getElementById('raidNote').value.trim();
         const raidId = 'raid_' + Date.now();
 
-        const newRaid = {
+        set(ref(db, 'raids/' + raidId), {
             id: raidId,
             day,
             name,
             time,
             note: note || '',
             members: []
-        };
-
-        set(ref(db, 'raids/' + raidId), newRaid).then(() => {
+        }).then(() => {
             document.getElementById('raidName').value = '';
             document.getElementById('raidTime').value = '';
             document.getElementById('raidNote').value = '';
         });
     });
 
-    // 開啟與關閉編輯 Modal
     window.openEditModal = function(raidId) {
         const raid = raidCards.find(r => r.id === raidId);
         if (!raid) return;
@@ -440,7 +522,6 @@
         document.getElementById('editModalOverlay').style.display = 'none';
     };
 
-    // 提交編輯副本表單
     document.getElementById('editRaidForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const raidId = document.getElementById('editRaidId').value;
@@ -449,90 +530,95 @@
         const time = document.getElementById('editRaidTime').value.trim();
         const note = document.getElementById('editRaidNote').value.trim();
 
-        update(ref(db, `raids/${raidId}`), {
-            day,
-            name,
-            time,
-            note
-        }).then(() => {
+        update(ref(db, `raids/${raidId}`), { day, name, time, note }).then(() => {
             closeEditModal();
         });
     });
 
-    // 一鍵清除所有副本卡片 (並自動歸還所有玩家角色數)
     window.clearAllRaidCards = function() {
         if (raidCards.length === 0) {
             alert("目前沒有任何副本卡片可清除！");
             return;
         }
 
-        if (!confirm("⚠️ 警告：確定要清除所有副本卡片嗎？\n清空後已加入的角色次數將會全數歸還補回！")) return;
+        if (!confirm("⚠️ 警告：確定要清除所有副本卡片嗎？\n清空後所有角色將會恢復為可出團狀態！")) return;
 
         const updates = {};
-
-        // 整理並歸還所有小卡中已消耗的角色數
-        raidCards.forEach(raid => {
-            if (raid.members) {
-                raid.members.forEach(m => {
-                    const playerKey = `players/${m.playerName}`;
-                    const p = playersData.find(x => x.name === m.playerName);
-                    if (p) {
-                        if (m.role === 'D') {
-                            const currentD = updates[`${playerKey}/remD`] !== undefined ? updates[`${playerKey}/remD`] : (p.remD || 0);
-                            updates[`${playerKey}/remD`] = currentD + 1;
-                        }
-                        if (m.role === 'S') {
-                            const currentS = updates[`${playerKey}/remS`] !== undefined ? updates[`${playerKey}/remS`] : (p.remS || 0);
-                            updates[`${playerKey}/remS`] = currentS + 1;
-                        }
-                    }
-                });
+        playersData.forEach(p => {
+            if (p.characters) {
+                const resetChars = p.characters.map(c => ({ ...c, used: false }));
+                updates[`players/${p.name}/characters`] = resetChars;
+                updates[`players/${p.name}/remD`] = resetChars.filter(c => c.role === 'D').length;
+                updates[`players/${p.name}/remS`] = resetChars.filter(c => c.role === 'S').length;
             }
         });
 
-        // 1. 批量更新歸還的角色數
-        // 2. 清空 raids 節點
         update(ref(db), updates).then(() => {
             remove(ref(db, 'raids'));
         });
     };
 
-    // 刪除單張副本小卡（並返還角色剩餘數）
     window.deleteRaidCard = function(raidId) {
-        if (!confirm("確定要刪除此副本小卡嗎？已選玩家的角色剩餘數將會自動補回雲端。")) return;
+        if (!confirm("確定要刪除此副本小卡嗎？已選玩家的角色將會自動釋出補回雲端。")) return;
 
         const raid = raidCards.find(r => r.id === raidId);
         if (raid && raid.members) {
+            const updates = {};
             raid.members.forEach(m => {
                 const p = playersData.find(x => x.name === m.playerName);
-                if (p) {
-                    const updates = {};
-                    if (m.role === 'D') updates[`players/${p.name}/remD`] = (p.remD || 0) + 1;
-                    if (m.role === 'S') updates[`players/${p.name}/remS`] = (p.remS || 0) + 1;
-                    update(ref(db), updates);
+                if (p && p.characters) {
+                    const updatedChars = p.characters.map(c => 
+                        c.id === m.charId ? { ...c, used: false } : c
+                    );
+                    updates[`players/${p.name}/characters`] = updatedChars;
+                    updates[`players/${p.name}/remD`] = updatedChars.filter(c => c.role === 'D' && !c.used).length;
+                    updates[`players/${p.name}/remS`] = updatedChars.filter(c => c.role === 'S' && !c.used).length;
                 }
             });
+            update(ref(db), updates);
         }
         remove(ref(db, 'raids/' + raidId));
     };
 
-    // 將玩家加入副本小卡
-    window.addPlayerToRaid = function(raidId) {
-        const playerSelect = document.getElementById(`select_player_${raidId}`);
-        const roleSelect = document.getElementById(`select_role_${raidId}`);
+    // 切換職位過濾 (ALL / D / S)
+    window.setCardRoleFilter = function(raidId, role) {
+        if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
+        cardFilterState[raidId].role = role;
+        renderRaidCards();
+    };
 
-        const playerName = playerSelect.value;
-        const role = roleSelect.value;
-
-        if (!playerName) {
-            alert("請先選擇要加入的玩家！");
-            return;
+    // 搜尋玩家名稱關鍵字
+    window.setCardSearch = function(raidId, keyword) {
+        if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
+        cardFilterState[raidId].search = keyword;
+        renderRaidCards();
+        // 重新聚焦搜尋框
+        const input = document.getElementById(`search_player_${raidId}`);
+        if (input) {
+            input.focus();
+            input.setSelectionRange(keyword.length, keyword.length);
         }
+    };
 
+    // 選擇玩家後展開該玩家可用角色按鈕
+    window.onSelectPlayer = function(raidId, playerName) {
+        if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
+        cardFilterState[raidId].selectedPlayer = playerName;
+        renderRaidCards();
+    };
+
+    // 直接點擊角色卡片加入副本團隊
+    window.addSpecificCharToRaid = function(raidId, playerName, charId) {
         const player = playersData.find(p => p.name === playerName);
         const raid = raidCards.find(r => r.id === raidId);
 
-        if (!player || !raid) return;
+        if (!player || !raid || !player.characters) return;
+
+        const targetChar = player.characters.find(c => c.id === charId);
+        if (!targetChar || targetChar.used) {
+            alert("該角色已不可用！");
+            return;
+        }
 
         const members = raid.members ? [...raid.members] : [];
 
@@ -541,13 +627,11 @@
             return;
         }
 
-        // 防重複檢查
         if (members.some(m => m.playerName === playerName)) {
-            alert(`${playerName} 已經在這個副本團隊中了！`);
+            alert(`${playerName} 已經有角色在這個副本團隊中了！`);
             return;
         }
 
-        // 時間衝突檢查
         const conflictRaid = raidCards.find(r => 
             r.id !== raidId && 
             r.day === raid.day && 
@@ -561,27 +645,31 @@
             return;
         }
 
-        if (role === 'D' && (player.remD || 0) <= 0) {
-            alert(`${player.name} 目前剩餘的 D 角色數量為 0！`);
-            return;
-        }
-        if (role === 'S' && (player.remS || 0) <= 0) {
-            alert(`${player.name} 目前剩餘的 S 角色數量為 0！`);
-            return;
-        }
-
-        // 扣減雲端玩家剩餘角數
+        const updatedChars = player.characters.map(c => 
+            c.id === charId ? { ...c, used: true } : c
+        );
         const updates = {};
-        if (role === 'D') updates[`players/${player.name}/remD`] = (player.remD || 0) - 1;
-        if (role === 'S') updates[`players/${player.name}/remS`] = (player.remS || 0) - 1;
+        updates[`players/${player.name}/characters`] = updatedChars;
+        updates[`players/${player.name}/remD`] = updatedChars.filter(c => c.role === 'D' && !c.used).length;
+        updates[`players/${player.name}/remS`] = updatedChars.filter(c => c.role === 'S' && !c.used).length;
         update(ref(db), updates);
 
-        // 更新副本小卡成員
-        members.push({ playerName: player.name, role });
+        members.push({
+            playerName: player.name,
+            charId: targetChar.id,
+            role: targetChar.role,
+            job: targetChar.job,
+            cp: targetChar.cp
+        });
+
+        // 加入成功後清空當前已選玩家狀態
+        if (cardFilterState[raidId]) {
+            cardFilterState[raidId].selectedPlayer = '';
+        }
+
         update(ref(db, `raids/${raidId}`), { members });
     };
 
-    // 從副本小卡移除玩家
     window.removePlayerFromRaid = function(raidId, memberIndex) {
         const raid = raidCards.find(r => r.id === raidId);
         if (!raid || !raid.members) return;
@@ -589,11 +677,14 @@
         const removedMember = raid.members[memberIndex];
         const player = playersData.find(p => p.name === removedMember.playerName);
 
-        // 返還雲端剩餘角數
-        if (player) {
+        if (player && player.characters) {
+            const updatedChars = player.characters.map(c => 
+                c.id === removedMember.charId ? { ...c, used: false } : c
+            );
             const updates = {};
-            if (removedMember.role === 'D') updates[`players/${player.name}/remD`] = (player.remD || 0) + 1;
-            if (removedMember.role === 'S') updates[`players/${player.name}/remS`] = (player.remS || 0) + 1;
+            updates[`players/${player.name}/characters`] = updatedChars;
+            updates[`players/${player.name}/remD`] = updatedChars.filter(c => c.role === 'D' && !c.used).length;
+            updates[`players/${player.name}/remS`] = updatedChars.filter(c => c.role === 'S' && !c.used).length;
             update(ref(db), updates);
         }
 
@@ -612,17 +703,31 @@
         let html = '';
 
         raidCards.forEach(raid => {
+            const state = cardFilterState[raid.id] || { role: 'ALL', selectedPlayer: '', search: '' };
             const members = raid.members || [];
             const countD = members.filter(m => m.role === 'D').length;
             const countS = members.filter(m => m.role === 'S').length;
             const totalCount = members.length;
 
-            // 自動過濾已在成員名單內的玩家
-            const availablePlayers = playersData.filter(p => 
-                p.schedule && 
-                p.schedule[raid.day] && 
-                !members.some(m => m.playerName === p.name)
-            );
+            // 計算團隊平均戰力
+            const avgCP = totalCount > 0 
+                ? Math.round(members.reduce((sum, m) => sum + (m.cp || 0), 0) / totalCount) 
+                : 0;
+
+            // 篩選符合條件的玩家（該日有空、未在此團、擁有符合職位過濾的未使用角色、符合搜尋字）
+            const eligiblePlayers = playersData.filter(p => {
+                if (!p.schedule || !p.schedule[raid.day]) return false;
+                if (members.some(m => m.playerName === p.name)) return false;
+                if (state.search && !p.name.toLowerCase().includes(state.search.toLowerCase())) return false;
+
+                const unusedChars = (p.characters || []).filter(c => !c.used);
+                if (state.role === 'D') return unusedChars.some(c => c.role === 'D');
+                if (state.role === 'S') return unusedChars.some(c => c.role === 'S');
+                return unusedChars.length > 0;
+            }).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+
+            // 若目前選中的玩家已經不在可用清單內（例如切換過濾條件後），自動清空選取
+            const currentSelectedPlayerObj = eligiblePlayers.find(p => p.name === state.selectedPlayer);
 
             html += `
                 <div class="raid-card">
@@ -640,9 +745,10 @@
                     ${raid.note ? `<div class="raid-note">📌 備註：${raid.note}</div>` : ''}
 
                     <div class="raid-stats">
-                        <span>目前成員 (${totalCount}/8人):</span>
+                        <span>成員 (${totalCount}/8):</span>
                         <span class="badge badge-d">${countD} D</span>
                         <span class="badge badge-s">${countS} S</span>
+                        ${totalCount > 0 ? `<span class="badge badge-cp">均戰 ${avgCP}</span>` : ''}
                     </div>
 
                     <div class="player-slots">
@@ -656,7 +762,10 @@
                     html += `
                         <div class="slot-item">
                             <span class="badge ${badgeClass}">${m.role}</span>
-                            <span class="name">${m.playerName}</span>
+                            <div class="name">
+                                <span>${m.playerName} <span style="color:#93c5fd; font-weight:normal;">(${m.job || ''})</span></span>
+                                <span class="badge badge-cp">${m.cp || 0} CP</span>
+                            </div>
                             <button class="btn btn-danger btn-sm" onclick="removePlayerFromRaid('${raid.id}', ${idx})" style="padding: 2px 6px;">✕</button>
                         </div>
                     `;
@@ -667,27 +776,68 @@
                     </div>
 
                     <div class="add-player-box">
-                        <label style="margin:0; font-size:0.8rem;">選取週${raid.day}有空的玩家：</label>
-                        <select id="select_player_${raid.id}">
-                            <option value="">-- 請選擇玩家 --</option>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-size:0.8rem; font-weight:bold; color:#93c5fd;">➕ 加入成員 (週${raid.day}可打: ${eligiblePlayers.length}人)</span>
+                        </div>
+
+                        <!-- 1. 職位快速篩選 Tab -->
+                        <div class="filter-tabs">
+                            <button type="button" class="filter-tab ${state.role === 'ALL' ? 'active' : ''}" onclick="setCardRoleFilter('${raid.id}', 'ALL')">全部</button>
+                            <button type="button" class="filter-tab ${state.role === 'D' ? 'active-d' : ''}" onclick="setCardRoleFilter('${raid.id}', 'D')">只看輸出 (D)</button>
+                            <button type="button" class="filter-tab ${state.role === 'S' ? 'active-s' : ''}" onclick="setCardRoleFilter('${raid.id}', 'S')">只看輔助 (S)</button>
+                        </div>
+
+                        <!-- 2. 搜尋 + 選擇玩家（一人一列，不再雜亂） -->
+                        <div class="player-select-row">
+                            <input type="text" id="search_player_${raid.id}" placeholder="🔍 搜玩家..." value="${state.search}" oninput="setCardSearch('${raid.id}', this.value)" style="width: 105px; padding: 6px 8px; font-size: 0.82rem;">
+                            <select onchange="onSelectPlayer('${raid.id}', this.value)" style="flex: 1; padding: 6px 8px; font-size: 0.85rem;">
+                                <option value="">-- 請先選擇玩家 (${eligiblePlayers.length}位) --</option>
             `;
 
-            availablePlayers.forEach(p => {
-                const timeStr = p.schedule[raid.day];
-                const remD = p.remD !== undefined ? p.remD : 0;
-                const remS = p.remS !== undefined ? p.remS : 0;
-                html += `<option value="${p.name}">${p.name} (${timeStr}) [剩${remD}D/${remS}S]</option>`;
+            eligiblePlayers.forEach(p => {
+                const unused = (p.characters || []).filter(c => !c.used);
+                const remD = unused.filter(c => c.role === 'D').length;
+                const remS = unused.filter(c => c.role === 'S').length;
+                const selectedAttr = currentSelectedPlayerObj && currentSelectedPlayerObj.name === p.name ? 'selected' : '';
+                html += `<option value="${p.name}" ${selectedAttr}>${p.name} (${p.schedule[raid.day]}) [剩${remD}D/${remS}S]</option>`;
             });
 
             html += `
-                        </select>
-                        <div style="display:flex; gap:6px;">
-                            <select id="select_role_${raid.id}" style="width: 100px;">
-                                <option value="D">輸出 (D)</option>
-                                <option value="S">輔助 (S)</option>
                             </select>
-                            <button class="btn btn-primary btn-sm" style="flex:1;" onclick="addPlayerToRaid('${raid.id}')">加入團隊</button>
                         </div>
+            `;
+
+            // 3. 選定玩家後，直接顯示該玩家可點擊的角色按鈕卡片
+            if (currentSelectedPlayerObj) {
+                const availableChars = (currentSelectedPlayerObj.characters || [])
+                    .filter(c => !c.used && (state.role === 'ALL' || c.role === state.role))
+                    .sort((a, b) => (b.cp || 0) - (a.cp || 0));
+
+                html += `
+                    <div style="font-size:0.75rem; color:var(--text-sub); margin-top:2px;">
+                        點擊【${currentSelectedPlayerObj.name}】的角色直接入團：
+                    </div>
+                    <div class="char-picker-grid">
+                `;
+
+                availableChars.forEach(c => {
+                    const roleClass = c.role === 'D' ? 'role-d' : 'role-s';
+                    const badgeClass = c.role === 'D' ? 'badge-d' : 'badge-s';
+                    html += `
+                        <button type="button" class="char-pick-btn ${roleClass}" onclick="addSpecificCharToRaid('${raid.id}', '${currentSelectedPlayerObj.name}', '${c.id}')">
+                            <div class="char-pick-top">
+                                <span>${c.job}</span>
+                                <span class="badge ${badgeClass}">${c.role}</span>
+                            </div>
+                            <div class="char-pick-cp">⚔️ ${c.cp} CP</div>
+                        </button>
+                    `;
+                });
+
+                html += `</div>`;
+            }
+
+            html += `
                     </div>
                 </div>
             `;
