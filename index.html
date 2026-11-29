@@ -267,6 +267,19 @@
             gap: 10px;
         }
 
+        /* 醒目的備註標籤樣式（獨立整行） */
+        .player-note-box {
+            display: block;
+            margin-top: 6px;
+            padding: 6px 10px;
+            background: rgba(245, 158, 11, 0.14);
+            border-left: 3px solid #f59e0b;
+            border-radius: 4px;
+            color: #fde68a;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
         footer {
             text-align: center;
             margin-top: 30px;
@@ -386,7 +399,6 @@
             return;
         }
 
-        // 暫存畫面上已填寫的資料，避免調整數量時清空前面打的字
         const currentD = [];
         const currentS = [];
         if (!prefillChars) {
@@ -410,7 +422,6 @@
         section.style.display = 'block';
         let html = '';
 
-        // 產生輸出 (D) 欄位
         for (let i = 0; i < dCount; i++) {
             const saved = currentD[i] || { job: '', cp: '' };
             html += `
@@ -422,7 +433,6 @@
             `;
         }
 
-        // 產生輔助 (S) 欄位
         for (let i = 0; i < sCount; i++) {
             const saved = currentS[i] || { job: '', cp: '' };
             html += `
@@ -493,7 +503,6 @@
 
         if (!name) return;
 
-        // 收集所有動態角色資料
         const characters = [];
         document.querySelectorAll('#charInputsContainer .char-input-card').forEach((card, idx) => {
             const role = card.getAttribute('data-role');
@@ -574,7 +583,6 @@
         document.getElementById('sCount').value = player.totalS || 0;
         document.getElementById('note').value = player.note || '';
 
-        // 帶入角色職業與戰力
         generateCharacterInputs(player.characters || []);
 
         renderDayInputs();
@@ -619,7 +627,7 @@
         }
     });
 
-	function renderBoard(players) {
+    function renderBoard(players) {
         const container = document.getElementById('timeBoardContainer');
         if (players.length === 0) {
             container.innerHTML = '<p style="color: var(--text-sub); text-align: center; width: 100%;">目前雲端無報名資料。</p>';
@@ -643,7 +651,6 @@
             } else {
                 dayPlayers.forEach(p => {
                     let timeStr = p.schedule[day];
-                    // 計算剩餘 D 與 S 數量（相容新舊資料結構）
                     const chars = p.characters || [];
                     const remD = chars.length > 0 ? chars.filter(c => c.role === 'D' && !c.used).length : (p.remD ?? 0);
                     const remS = chars.length > 0 ? chars.filter(c => c.role === 'S' && !c.used).length : (p.remS ?? 0);
@@ -657,7 +664,7 @@
                                     <span class="badge badge-d">${remD}D</span>
                                     <span class="badge badge-s">${remS}S</span>
                                 </div>
-                                ${p.note ? `<span style="font-size:0.72rem; color:var(--text-sub);" title="${p.note}">💬 備註</span>` : ''}
+                                ${p.note ? `<span style="font-size:0.75rem; color:#fbbf24; font-weight:bold;" title="${p.note}">💬 有備註</span>` : ''}
                             </div>
                         </div>
                     `;
@@ -694,6 +701,10 @@
                 return `<span class="badge ${c.used ? 'badge-used' : roleBadge}">${c.role} | ${c.job} : ${c.cp} CP${statusText}</span>`;
             }).join(' ');
 
+            const noteHtml = p.note
+                ? `<div class="player-note-box">💬 備註：${p.note}</div>`
+                : '';
+
             html += `
                 <div class="player-item">
                     <div style="flex:1; min-width: 280px;">
@@ -706,9 +717,10 @@
                         <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
                             ${charListHtml || '<span style="color:var(--text-sub); font-size:0.8rem;">無詳細角色資料</span>'}
                         </div>
-                        <div style="font-size:0.8rem; color:var(--text-sub);">
-                            ${scheduleStr ? `📅 ${scheduleStr}` : '未勾選時間'} ${p.note ? `\vert{} 💬 ${p.note}` : ''}
+                        <div style="font-size:0.82rem; color:#cbd5e1;">
+                            ${scheduleStr ? `📅 ${scheduleStr}` : '<span style="color:var(--text-sub);">未勾選時間</span>'}
                         </div>
+                        ${noteHtml}
                     </div>
 
                     <div style="display:flex; align-items:center; gap:8px;">
