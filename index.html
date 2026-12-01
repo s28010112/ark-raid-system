@@ -383,6 +383,7 @@
     const db = getDatabase(app);
     const playersRef = ref(db, 'players');
 
+    // 依週四 -> 週三順序排列
     const daysArr = ["四", "五", "六", "日", "一", "二", "三"];
     let globalPlayers = [];
 
@@ -691,8 +692,11 @@
 
         let html = '';
         players.forEach(p => {
-            let scheduleStr = Object.entries(p.schedule || {})
-                .map(([day, time]) => `週${day}(${time})`).join(', ');
+            // 依照 daysArr (週四 -> 週三) 固定排序
+            let scheduleStr = daysArr
+                .filter(day => p.schedule && p.schedule[day])
+                .map(day => `週${day}(${p.schedule[day]})`)
+                .join(', ');
 
             const chars = p.characters || [];
             const charListHtml = chars.map(c => {
