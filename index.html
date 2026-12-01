@@ -114,7 +114,6 @@
             font-size: 0.9rem;
         }
 
-        /* 動態角色輸入區塊 */
         .char-inputs-wrapper {
             background: #0f172a;
             border: 1px dashed var(--card-border);
@@ -247,13 +246,6 @@
             margin-bottom: 6px;
         }
 
-        .char-tag-list {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 4px;
-            margin-top: 4px;
-        }
-
         .player-item {
             background: #0f172a;
             border: 1px solid var(--card-border);
@@ -267,7 +259,6 @@
             gap: 10px;
         }
 
-        /* 醒目的備註標籤樣式（獨立整行） */
         .player-note-box {
             display: block;
             margin-top: 6px;
@@ -319,7 +310,7 @@
 
             <!-- 動態產生的角色明細區塊 -->
             <div id="charDetailsSection" style="display: none;">
-                <label>請填寫各角色對應的【職業名稱】與【戰力 (CP)】</label>
+                <label>請填寫各角色對應的【職業名稱】與【戰力 (CP)】（僅修改戰力不會退團）</label>
                 <div class="char-inputs-wrapper" id="charInputsContainer"></div>
             </div>
 
@@ -358,7 +349,7 @@
     </div>
 
     <footer>
-        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.5 </div>
+        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.6</div>
         <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
     </footer>
 </div>
@@ -366,7 +357,7 @@
 <!-- Firebase SDK (Modular ESM) -->
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getDatabase, ref, set, onValue, remove, update, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import { getDatabase, ref, set, onValue, remove, update, get, push } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
     const firebaseConfig = {
         apiKey: "AIzaSyA3ja4Ze-6N6ZWq8jjfCmTxGKt1jPh6l14",
@@ -383,11 +374,9 @@
     const db = getDatabase(app);
     const playersRef = ref(db, 'players');
 
-    // 依週四 -> 週三順序排列
     const daysArr = ["四", "五", "六", "日", "一", "二", "三"];
     let globalPlayers = [];
 
-    // 動態產生角色職業與戰力輸入框 (保留已輸入的值)
     window.generateCharacterInputs = function(prefillChars = null) {
         const dCount = Math.min(12, Math.max(0, parseInt(document.getElementById('dCount').value) || 0));
         const sCount = Math.min(12, Math.max(0, parseInt(document.getElementById('sCount').value) || 0));
@@ -405,12 +394,16 @@
         if (!prefillChars) {
             container.querySelectorAll('.char-input-card[data-role="D"]').forEach(card => {
                 currentD.push({
+                    id: card.getAttribute('data-id') || '',
+                    used: card.getAttribute('data-used') === 'true',
                     job: card.querySelector('.char-job').value,
                     cp: card.querySelector('.char-cp').value
                 });
             });
             container.querySelectorAll('.char-input-card[data-role="S"]').forEach(card => {
                 currentS.push({
+                    id: card.getAttribute('data-id') || '',
+                    used: card.getAttribute('data-used') === 'true',
                     job: card.querySelector('.char-job').value,
                     cp: card.querySelector('.char-cp').value
                 });
@@ -424,9 +417,9 @@
         let html = '';
 
         for (let i = 0; i < dCount; i++) {
-            const saved = currentD[i] || { job: '', cp: '' };
+            const saved = currentD[i] || { id: '', used: false, job: '', cp: '' };
             html += `
-                <div class="char-input-card" data-role="D" data-index="${i}">
+                <div class="char-input-card" data-role="D" data-index="${i}" data-id="${saved.id || ''}" data-used="${Boolean(saved.used)}">
                     <span class="badge badge-d">D${i + 1}</span>
                     <input type="text" class="char-job" placeholder="職業 (例:武神)" value="${saved.job}" required style="flex: 1.2;">
                     <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${saved.cp}" required style="flex: 1;">
@@ -435,9 +428,9 @@
         }
 
         for (let i = 0; i < sCount; i++) {
-            const saved = currentS[i] || { job: '', cp: '' };
+            const saved = currentS[i] || { id: '', used: false, job: '', cp: '' };
             html += `
-                <div class="char-input-card" data-role="S" data-index="${i}">
+                <div class="char-input-card" data-role="S" data-index="${i}" data-id="${saved.id || ''}" data-used="${Boolean(saved.used)}">
                     <span class="badge badge-s">S${i + 1}</span>
                     <input type="text" class="char-job" placeholder="職業 (例:詩人)" value="${saved.job}" required style="flex: 1.2;">
                     <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${saved.cp}" required style="flex: 1;">
@@ -494,7 +487,19 @@
         }
     };
 
-    // 表單送出
+    // 判斷角色結構/職業是否有變動（純修改 CP 算 false）
+    function hasCharacterStructureChanged(oldChars = [], newChars = []) {
+        if (oldChars.length !== newChars.length) return true;
+
+        const oldSummary = oldChars.map(c => `${c.role}:${(c.job || '').trim()}`).sort();
+        const newSummary = newChars.map(c => `${c.role}:${(c.job || '').trim()}`).sort();
+
+        for (let i = 0; i < oldSummary.length; i++) {
+            if (oldSummary[i] !== newSummary[i]) return true;
+        }
+        return false;
+    }
+
     document.getElementById('signupForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('playerName').value.trim();
@@ -504,17 +509,35 @@
 
         if (!name) return;
 
-        const characters = [];
+        const existingPlayer = globalPlayers.find(p => p.name === name);
+        const oldChars = Array.isArray(existingPlayer?.characters) ? existingPlayer.characters : [];
+
+        // 先組裝新角色清單，沿用舊角色 id 與 used 狀態
+        const draftChars = [];
+        const usedOldIds = new Set();
+
         document.querySelectorAll('#charInputsContainer .char-input-card').forEach((card, idx) => {
             const role = card.getAttribute('data-role');
             const job = card.querySelector('.char-job').value.trim() || (role === 'D' ? '輸出' : '輔助');
             const cp = parseInt(card.querySelector('.char-cp').value) || 0;
-            characters.push({
-                id: `${role}_${idx}_${Date.now()}`,
+            const hintId = card.getAttribute('data-id');
+
+            let matchedOld = oldChars.find(c => c.id && c.id === hintId && c.role === role && !usedOldIds.has(c.id));
+            if (!matchedOld) {
+                matchedOld = oldChars.find(c => c.role === role && c.job === job && !usedOldIds.has(c.id));
+            }
+            if (!matchedOld) {
+                matchedOld = oldChars.find(c => c.role === role && !usedOldIds.has(c.id));
+            }
+
+            if (matchedOld?.id) usedOldIds.add(matchedOld.id);
+
+            draftChars.push({
+                id: matchedOld?.id || `${role}_${idx}_${Date.now()}`,
                 role,
                 job,
                 cp,
-                used: false
+                used: Boolean(matchedOld?.used)
             });
         });
 
@@ -527,54 +550,95 @@
             }
         });
 
-        const existingPlayer = globalPlayers.find(p => p.name === name);
-
         if (existingPlayer) {
+            const charChanged = hasCharacterStructureChanged(oldChars, draftChars);
             const raidsSnap = await get(ref(db, 'raids'));
             const raidsData = raidsSnap.val() || {};
-            let removedRaidCount = 0;
             const updates = {};
+            let removedRaidNames = [];
 
-            Object.keys(raidsData).forEach(raidId => {
-                const raid = raidsData[raidId];
-                if (raid.members && Array.isArray(raid.members)) {
-                    if (raid.members.some(m => m.playerName === name)) {
-                        updates[`raids/${raidId}/members`] = raid.members.filter(m => m.playerName !== name);
-                        removedRaidCount++;
+            if (charChanged) {
+                // 角色有變動：檢查哪些團有該玩家，將其移出並釋出未被其他團佔用的角色
+                Object.keys(raidsData).forEach(raidId => {
+                    const raid = raidsData[raidId];
+                    if (raid.members && Array.isArray(raid.members)) {
+                        if (raid.members.some(m => m.playerName === name)) {
+                            updates[`raids/${raidId}/members`] = raid.members.filter(m => m.playerName !== name);
+                            removedRaidNames.push(`[週${raid.day}] ${raid.name}`);
+                        }
                     }
-                }
-            });
+                });
 
-            if (removedRaidCount > 0) {
-                await update(ref(db), updates);
-                alert(`⚠️ 注意：您已從 ${removedRaidCount} 個副本團中自動退團（因更新了個人角色與時間資訊）。`);
+                // 退團後將 draftChars 的 used 狀態重設為未出團
+                draftChars.forEach(c => { c.used = false; });
+
+                if (removedRaidNames.length > 0) {
+                    const notifRef = push(ref(db, 'notifications'));
+                    updates[`notifications/${notifRef.key}`] = {
+                        id: notifRef.key,
+                        playerName: name,
+                        raids: removedRaidNames,
+                        summary: `${name} 修改了角色配置，已自動退出：${removedRaidNames.join('、')}`,
+                        createdAt: new Date().toISOString(),
+                        read: false
+                    };
+                    await update(ref(db), updates);
+                    alert(`⚠️ 偵測到角色變動：已自動退出 ${removedRaidNames.length} 個副本團（${removedRaidNames.join('、')}），並已通知團長。`);
+                } else {
+                    alert('✅ 角色配置與個人資訊已更新！');
+                }
             } else {
-                alert('✅ 個人資訊與角色更新成功！');
+                // 僅修改戰力 / 時間 / 備註：保留在團內，並同步更新已排入團員的 CP
+                Object.keys(raidsData).forEach(raidId => {
+                    const raid = raidsData[raidId];
+                    if (raid.members && Array.isArray(raid.members)) {
+                        let touched = false;
+                        const nextMembers = raid.members.map(m => {
+                            if (m.playerName === name) {
+                                const updatedChar = draftChars.find(c => c.id === m.charId) ||
+                                    draftChars.find(c => c.role === m.role && c.job === m.job);
+                                if (updatedChar && updatedChar.cp !== m.cp) {
+                                    touched = true;
+                                    return { ...m, cp: updatedChar.cp, job: updatedChar.job };
+                                }
+                            }
+                            return m;
+                        });
+                        if (touched) {
+                            updates[`raids/${raidId}/members`] = nextMembers;
+                        }
+                    }
+                });
+                if (Object.keys(updates).length > 0) {
+                    await update(ref(db), updates);
+                }
+                alert('✅ 戰力與資訊已更新（已排團成員保留，不會退團）！');
             }
         } else {
             alert('🎉 報名登記成功！');
         }
 
-        const pRef = ref(db, 'players/' + name);
-        set(pRef, {
+        const remD = draftChars.filter(c => c.role === 'D' && !c.used).length;
+        const remS = draftChars.filter(c => c.role === 'S' && !c.used).length;
+
+        await set(ref(db, 'players/' + name), {
             name,
             totalD: dCount,
-            remD: dCount,
+            remD,
             totalS: sCount,
-            remS: sCount,
-            characters,
+            remS,
+            characters: draftChars,
             schedule,
             note
-        }).then(() => {
-            document.getElementById('signupForm').reset();
-            generateCharacterInputs();
-            renderDayInputs();
-            document.getElementById('formTitle').innerText = '填寫報名 / 修改時間與角色資訊';
-            document.getElementById('btnSubmit').innerText = '儲存 / 更新資料至雲端';
         });
+
+        document.getElementById('signupForm').reset();
+        generateCharacterInputs();
+        renderDayInputs();
+        document.getElementById('formTitle').innerText = '填寫報名 / 修改時間與角色資訊';
+        document.getElementById('btnSubmit').innerText = '儲存 / 更新資料至雲端';
     });
 
-    // 快捷帶入編輯
     window.editPlayer = function(name) {
         const player = globalPlayers.find(p => p.name === name);
         if (!player) return;
@@ -605,7 +669,7 @@
         }
 
         document.getElementById('formTitle').innerText = `✏️ 正在修改【${player.name}】的資料`;
-        document.getElementById('btnSubmit').innerText = '確認修改（異動將自動退團）';
+        document.getElementById('btnSubmit').innerText = '確認修改（僅改戰力不退團）';
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -692,13 +756,15 @@
 
         let html = '';
         players.forEach(p => {
-            // 依照 daysArr (週四 -> 週三) 固定排序
             let scheduleStr = daysArr
                 .filter(day => p.schedule && p.schedule[day])
                 .map(day => `週${day}(${p.schedule[day]})`)
                 .join(', ');
 
             const chars = p.characters || [];
+            const remD = chars.length > 0 ? chars.filter(c => c.role === 'D' && !c.used).length : (p.remD ?? 0);
+            const remS = chars.length > 0 ? chars.filter(c => c.role === 'S' && !c.used).length : (p.remS ?? 0);
+
             const charListHtml = chars.map(c => {
                 const roleBadge = c.role === 'D' ? 'badge-d' : 'badge-s';
                 const statusText = c.used ? ' (已排團)' : '';
@@ -715,7 +781,7 @@
                         <div style="font-weight:bold; font-size:1rem; color:#f1f5f9; margin-bottom: 4px;">
                             ${p.name}
                             <span style="font-size:0.8rem; color:var(--text-sub); font-weight:normal; margin-left:6px;">
-                                (剩餘可用: ${p.remD ?? 0}D / ${p.remS ?? 0}S)
+                                (剩餘可用: ${remD}D / ${remS}S)
                             </span>
                         </div>
                         <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
