@@ -52,6 +52,29 @@
             box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
         }
 
+        .notify-card {
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.55);
+        }
+
+        .notify-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .notify-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            background: #0f172a;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 0.88rem;
+        }
+
         .card-header-flex {
             display: flex;
             justify-content: space-between;
@@ -59,6 +82,8 @@
             margin-bottom: 16px;
             border-bottom: 1px solid var(--card-border);
             padding-bottom: 8px;
+            flex-wrap: wrap;
+            gap: 8px;
         }
 
         .card-header-flex h2 {
@@ -223,7 +248,6 @@
             gap: 6px;
         }
 
-        /* 優化後的兩段式選人區 */
         .add-player-box {
             background: #0f172a;
             padding: 12px;
@@ -357,6 +381,15 @@
         <a href="index.html" class="header-nav-btn">前往登記版 🚀</a>
     </header>
 
+    <!-- 角色變動退團通知區 -->
+    <div class="card notify-card" id="notificationsCard" style="display: none;">
+        <div class="card-header-flex" style="margin-bottom: 10px; border-bottom-color: rgba(245, 158, 11, 0.35);">
+            <h2 style="color: #fbbf24;">🔔 團長通知：角色變動自動退團提醒</h2>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="clearAllNotifications()">全部清除</button>
+        </div>
+        <div class="notify-list" id="notificationsList"></div>
+    </div>
+
     <!-- 創建副本小卡表單 -->
     <div class="card">
         <div class="card-header-flex">
@@ -403,7 +436,7 @@
     </div>
 	
     <footer>
-        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.5</div>
+        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.6</div>
         <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
     </footer>
 
@@ -468,8 +501,58 @@
 
     let playersData = [];
     let raidCards = [];
-    // 保存每張副本卡的篩選狀態（避免 Firebase 更新時重置團長正在操作的畫面）
+    let notificationsList = [];
     const cardFilterState = {};
+
+    function getLatestMemberInfo(member) {
+        const p = playersData.find(x => x.name === member.playerName);
+        const char = p?.characters?.find(c => c.id === member.charId);
+        return {
+            job: char ? char.job : (member.job || ''),
+            cp: char ? (Number(char.cp) || 0) : (Number(member.cp) || 0)
+        };
+    }
+
+    onValue(ref(db, 'notifications'), (snapshot) => {
+        const data = snapshot.val();
+        notificationsList = data
+            ? Object.values(data).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+            : [];
+        renderNotifications();
+    });
+
+    function renderNotifications() {
+        const card = document.getElementById('notificationsCard');
+        const listEl = document.getElementById('notificationsList');
+
+        if (!notificationsList.length) {
+            card.style.display = 'none';
+            listEl.innerHTML = '';
+            return;
+        }
+
+        card.style.display = 'block';
+        listEl.innerHTML = notificationsList.map(n => `
+            <div class="notify-item">
+                <div>
+                    <strong style="color:#fbbf24;">${n.summary || `${n.playerName} 修改了角色配置`}</strong>
+                    <div style="font-size:0.75rem; color:var(--text-sub); margin-top:2px;">
+                        ${n.createdAt ? new Date(n.createdAt).toLocaleString('zh-TW') : ''}
+                    </div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="dismissNotification('${n.id}')">已讀移除</button>
+            </div>
+        `).join('');
+    }
+
+    window.dismissNotification = function(id) {
+        if (!id) return;
+        remove(ref(db, `notifications/${id}`));
+    };
+
+    window.clearAllNotifications = function() {
+        remove(ref(db, 'notifications'));
+    };
 
     onValue(ref(db, 'players'), (snapshot) => {
         const data = snapshot.val();
@@ -580,19 +663,16 @@
         remove(ref(db, 'raids/' + raidId));
     };
 
-    // 切換職位過濾 (ALL / D / S)
     window.setCardRoleFilter = function(raidId, role) {
         if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
         cardFilterState[raidId].role = role;
         renderRaidCards();
     };
 
-    // 搜尋玩家名稱關鍵字
     window.setCardSearch = function(raidId, keyword) {
         if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
         cardFilterState[raidId].search = keyword;
         renderRaidCards();
-        // 重新聚焦搜尋框
         const input = document.getElementById(`search_player_${raidId}`);
         if (input) {
             input.focus();
@@ -600,14 +680,12 @@
         }
     };
 
-    // 選擇玩家後展開該玩家可用角色按鈕
     window.onSelectPlayer = function(raidId, playerName) {
         if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
         cardFilterState[raidId].selectedPlayer = playerName;
         renderRaidCards();
     };
 
-    // 直接點擊角色卡片加入副本團隊
     window.addSpecificCharToRaid = function(raidId, playerName, charId) {
         const player = playersData.find(p => p.name === playerName);
         const raid = raidCards.find(r => r.id === raidId);
@@ -662,7 +740,6 @@
             cp: targetChar.cp
         });
 
-        // 加入成功後清空當前已選玩家狀態
         if (cardFilterState[raidId]) {
             cardFilterState[raidId].selectedPlayer = '';
         }
@@ -709,12 +786,15 @@
             const countS = members.filter(m => m.role === 'S').length;
             const totalCount = members.length;
 
-            // 計算團隊平均戰力
+            const enrichedMembers = members.map(m => ({
+                ...m,
+                ...getLatestMemberInfo(m)
+            }));
+
             const avgCP = totalCount > 0 
-                ? Math.round(members.reduce((sum, m) => sum + (m.cp || 0), 0) / totalCount) 
+                ? Math.round(enrichedMembers.reduce((sum, m) => sum + (m.cp || 0), 0) / totalCount) 
                 : 0;
 
-            // 篩選符合條件的玩家（該日有空、未在此團、擁有符合職位過濾的未使用角色、符合搜尋字）
             const eligiblePlayers = playersData.filter(p => {
                 if (!p.schedule || !p.schedule[raid.day]) return false;
                 if (members.some(m => m.playerName === p.name)) return false;
@@ -726,7 +806,6 @@
                 return unusedChars.length > 0;
             }).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 
-            // 若目前選中的玩家已經不在可用清單內（例如切換過濾條件後），自動清空選取
             const currentSelectedPlayerObj = eligiblePlayers.find(p => p.name === state.selectedPlayer);
 
             html += `
@@ -754,10 +833,10 @@
                     <div class="player-slots">
             `;
 
-            if (members.length === 0) {
+            if (enrichedMembers.length === 0) {
                 html += `<div style="color: var(--text-sub); font-size: 0.85rem; text-align:center; padding:10px 0;">尚未加入任何玩家</div>`;
             } else {
-                members.forEach((m, idx) => {
+                enrichedMembers.forEach((m, idx) => {
                     const badgeClass = m.role === 'D' ? 'badge-d' : 'badge-s';
                     html += `
                         <div class="slot-item">
@@ -780,14 +859,12 @@
                             <span style="font-size:0.8rem; font-weight:bold; color:#93c5fd;">➕ 加入成員 (週${raid.day}可打: ${eligiblePlayers.length}人)</span>
                         </div>
 
-                        <!-- 1. 職位快速篩選 Tab -->
                         <div class="filter-tabs">
                             <button type="button" class="filter-tab ${state.role === 'ALL' ? 'active' : ''}" onclick="setCardRoleFilter('${raid.id}', 'ALL')">全部</button>
                             <button type="button" class="filter-tab ${state.role === 'D' ? 'active-d' : ''}" onclick="setCardRoleFilter('${raid.id}', 'D')">只看輸出 (D)</button>
                             <button type="button" class="filter-tab ${state.role === 'S' ? 'active-s' : ''}" onclick="setCardRoleFilter('${raid.id}', 'S')">只看輔助 (S)</button>
                         </div>
 
-                        <!-- 2. 搜尋 + 選擇玩家（一人一列，不再雜亂） -->
                         <div class="player-select-row">
                             <input type="text" id="search_player_${raid.id}" placeholder="🔍 搜玩家..." value="${state.search}" oninput="setCardSearch('${raid.id}', this.value)" style="width: 105px; padding: 6px 8px; font-size: 0.82rem;">
                             <select onchange="onSelectPlayer('${raid.id}', this.value)" style="flex: 1; padding: 6px 8px; font-size: 0.85rem;">
@@ -807,7 +884,6 @@
                         </div>
             `;
 
-            // 3. 選定玩家後，直接顯示該玩家可點擊的角色按鈕卡片
             if (currentSelectedPlayerObj) {
                 const availableChars = (currentSelectedPlayerObj.characters || [])
                     .filter(c => !c.used && (state.role === 'ALL' || c.role === state.role))
