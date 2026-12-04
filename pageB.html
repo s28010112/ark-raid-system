@@ -549,22 +549,37 @@
     let notificationsList = [];
     const cardFilterState = {};
 
-    function getCharUsedRaids(c) {
-        if (Array.isArray(c.usedRaids)) return c.usedRaids;
-        if (c.used) {
-            const matchedRaid = raidCards.find(r =>
-                Array.isArray(r.members) && r.members.some(m => m.charId === c.id)
-            );
-            return matchedRaid ? [matchedRaid.name.trim()] : ['已排團'];
-        }
-        return [];
+    // 抽取副本主名稱（例如「困終第一團」/「困終第二團」/「困終 1團」皆歸納為「困終」）
+    function getRaidKey(name = '') {
+        const cleaned = String(name || '')
+            .trim()
+            .replace(/\s+/g, '')
+            .replace(/(第?[一二三四五六七八九十百\d]+[團組隊車]|第?[一二三四五六七八九十百\d]+$|[A-Za-z]+團$)/g, '');
+        return cleaned || String(name || '').trim();
     }
 
+    // 取得角色已排入的副本主名稱清單（結合現有副本卡片與資料庫紀錄）
+    function getCharUsedRaids(c) {
+        const keysFromCards = raidCards
+            .filter(r => Array.isArray(r.members) && r.members.some(m => m.charId === c.id))
+            .map(r => getRaidKey(r.name))
+            .filter(Boolean);
+
+        const keysFromData = Array.isArray(c.usedRaids)
+            ? c.usedRaids.map(n => getRaidKey(n)).filter(Boolean)
+            : [];
+
+        const merged = Array.from(new Set([...keysFromCards, ...keysFromData]));
+        if (merged.length > 0) return merged;
+        return c.used ? ['已排團'] : [];
+    }
+
+    // 角色是否還能打「指定副本」（未滿3場，且本週還沒打過同類副本）
     function isCharAvailableForRaid(c, raidName = '') {
         const usedRaids = getCharUsedRaids(c);
         if (usedRaids.length >= MAX_RAIDS_PER_CHAR) return false;
-        const targetName = (raidName || '').trim();
-        if (targetName && usedRaids.some(n => n.trim() === targetName)) return false;
+        const targetKey = getRaidKey(raidName);
+        if (targetKey && usedRaids.some(k => getRaidKey(k) === targetKey)) return false;
         return true;
     }
 
@@ -678,20 +693,23 @@
         const note = document.getElementById('editRaidNote').value.trim();
 
         const oldRaid = raidCards.find(r => r.id === raidId);
+        const oldKey = oldRaid ? getRaidKey(oldRaid.name) : '';
+        const newKey = getRaidKey(name);
+
         const updates = {};
         updates[groupPath(`raids/${raidId}/day`)] = day;
         updates[groupPath(`raids/${raidId}/name`)] = name;
         updates[groupPath(`raids/${raidId}/time`)] = time;
         updates[groupPath(`raids/${raidId}/note`)] = note;
 
-        if (oldRaid && oldRaid.name.trim() !== name && Array.isArray(oldRaid.members)) {
+        if (oldRaid && oldKey !== newKey && Array.isArray(oldRaid.members)) {
             oldRaid.members.forEach(m => {
                 const p = playersData.find(x => x.name === m.playerName);
                 if (p && Array.isArray(p.characters)) {
                     const updatedChars = p.characters.map(c => {
                         if (c.id !== m.charId) return c;
-                        const nextUsedRaids = getCharUsedRaids(c).map(rName =>
-                            rName.trim() === oldRaid.name.trim() ? name : rName
+                        const nextUsedRaids = getCharUsedRaids(c).map(rKey =>
+                            getRaidKey(rKey) === oldKey ? newKey : rKey
                         );
                         return {
                             ...c,
@@ -738,13 +756,13 @@
         const raid = raidCards.find(r => r.id === raidId);
         if (raid && raid.members) {
             const updates = {};
-            const targetRaidName = (raid.name || '').trim();
+            const targetRaidKey = getRaidKey(raid.name);
             raid.members.forEach(m => {
                 const p = playersData.find(x => x.name === m.playerName);
                 if (p && p.characters) {
                     const updatedChars = p.characters.map(c => {
                         if (c.id !== m.charId) return c;
-                        const nextUsedRaids = getCharUsedRaids(c).filter(rName => rName.trim() !== targetRaidName);
+                        const nextUsedRaids = getCharUsedRaids(c).filter(rKey => getRaidKey(rKey) !== targetRaidKey);
                         return {
                             ...c,
                             usedRaids: nextUsedRaids,
@@ -794,15 +812,15 @@
         if (!targetChar) return;
 
         const currentUsedRaids = getCharUsedRaids(targetChar);
-        const targetRaidName = (raid.name || '').trim();
+        const targetRaidKey = getRaidKey(raid.name);
 
         if (currentUsedRaids.length >= MAX_RAIDS_PER_CHAR) {
             alert(`該角色本週已排滿 ${MAX_RAIDS_PER_CHAR} 場副本！`);
             return;
         }
 
-        if (currentUsedRaids.some(n => n.trim() === targetRaidName)) {
-            alert(`該角色（${targetChar.job}）本週已經排過【${targetRaidName}】，同一隻角色無法重複打相同副本！`);
+        if (currentUsedRaids.some(k => getRaidKey(k) === targetRaidKey)) {
+            alert(`該角色（${targetChar.job}）本週已經排過【${targetRaidKey}】，同一隻角色無法重複打相同副本！`);
             return;
         }
 
@@ -831,7 +849,7 @@
             return;
         }
 
-        const nextUsedRaids = [...currentUsedRaids, targetRaidName];
+        const nextUsedRaids = [...currentUsedRaids, targetRaidKey];
         const updatedChars = player.characters.map(c => 
             c.id === charId ? {
                 ...c,
@@ -866,12 +884,12 @@
 
         const removedMember = raid.members[memberIndex];
         const player = playersData.find(p => p.name === removedMember.playerName);
-        const targetRaidName = (raid.name || '').trim();
+        const targetRaidKey = getRaidKey(raid.name);
 
         if (player && player.characters) {
             const updatedChars = player.characters.map(c => {
                 if (c.id !== removedMember.charId) return c;
-                const nextUsedRaids = getCharUsedRaids(c).filter(rName => rName.trim() !== targetRaidName);
+                const nextUsedRaids = getCharUsedRaids(c).filter(rKey => getRaidKey(rKey) !== targetRaidKey);
                 return {
                     ...c,
                     usedRaids: nextUsedRaids,
