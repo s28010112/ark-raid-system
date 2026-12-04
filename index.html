@@ -40,12 +40,23 @@
         header h1 {
             font-size: 1.8rem;
             color: #60a5fa;
-            margin-bottom: 4px;
+            margin-bottom: 8px;
+        }
+
+        .group-switcher {
+            display: inline-flex;
+            gap: 8px;
+            align-items: center;
+            background: var(--card-bg);
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--card-border);
+            margin-bottom: 10px;
         }
 
         .header-nav-btn {
             display: inline-block;
-            margin-top: 10px;
+            margin-top: 6px;
             background: #10b981;
             color: white;
             padding: 8px 16px;
@@ -173,6 +184,8 @@
         .btn-danger:hover { background-color: #b91c1c; }
         .btn-warning { background-color: #f59e0b; color: white; }
         .btn-warning:hover { background-color: #d97706; }
+        .btn-secondary { background-color: #64748b; color: white; }
+        .btn-secondary:hover { background-color: #475569; }
         .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
 
         .badge {
@@ -283,7 +296,14 @@
 
 <div class="container">
     <header>
-        <h1>失落的方舟 副本排團系統</h1>
+        <h1 id="pageMainTitle">失落的方舟 副本排團系統</h1>
+        <div>
+            <div class="group-switcher">
+                <span style="font-size: 0.85rem; color: var(--text-sub);">目前分流：</span>
+                <button type="button" id="btnGroupA" class="btn btn-sm btn-secondary" onclick="switchGroup('team1')">team1</button>
+				<button type="button" id="btnGroupB" class="btn btn-sm btn-secondary" onclick="switchGroup('team2')">team2</button>
+            </div>
+        </div>
         <a href="pageB.html" class="header-nav-btn">前往排團控制台 🚀</a>
     </header>
 
@@ -326,7 +346,7 @@
 
             <div style="display: flex; gap: 10px;">
                 <button type="submit" class="btn btn-primary" id="btnSubmit" style="flex: 1;">儲存 / 更新資料至雲端</button>
-                <button type="button" class="btn btn-danger" id="btnClearData">清空所有雲端資料</button>
+                <button type="button" class="btn btn-danger" id="btnClearData">清空本團雲端資料</button>
             </div>
         </form>
     </div>
@@ -349,7 +369,7 @@
     </div>
 
     <footer>
-        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.6</div>
+        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.7 </div>
         <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
     </footer>
 </div>
@@ -372,8 +392,71 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
-    const playersRef = ref(db, 'players');
 
+    // ===== 團體分流核心設定 =====
+// ===== 團體分流核心設定（team1 / team2） =====
+const VALID_GROUPS = ['team1', 'team2'];
+const GROUP_LABELS = {
+    team1: 'team1', // 想顯示大寫可改為 'Team 1'
+    team2: 'team2'  // 想顯示大寫可改為 'Team 2'
+};
+
+function getCurrentGroup() {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = (params.get('group') || '').toLowerCase();
+    if (VALID_GROUPS.includes(fromUrl)) {
+        localStorage.setItem('raid_active_group', fromUrl);
+        return fromUrl;
+    }
+    const fromStorage = (localStorage.getItem('raid_active_group') || '').toLowerCase();
+    return VALID_GROUPS.includes(fromStorage) ? fromStorage : 'team1';
+}
+
+const currentGroup = getCurrentGroup();
+const currentGroupLabel = GROUP_LABELS[currentGroup] || currentGroup;
+
+function groupPath(subPath = '') {
+    const clean = subPath.replace(/^\/+/, '');
+    return clean ? `groups/${currentGroup}/${clean}` : `groups/${currentGroup}`;
+}
+
+window.switchGroup = function(targetGroup) {
+    if (!VALID_GROUPS.includes(targetGroup)) return;
+    localStorage.setItem('raid_active_group', targetGroup);
+    const url = new URL(window.location.href);
+    url.searchParams.set('group', targetGroup);
+    window.location.href = url.toString();
+};
+
+function initGroupUI() {
+    document.title = `[${currentGroupLabel}] ` + document.title.replace(/^\[[^\]]+\]\s*/, '');
+    const mainTitleEl = document.getElementById('pageMainTitle');
+    if (mainTitleEl) {
+        mainTitleEl.innerText = mainTitleEl.innerText.replace(/（.*?）$/, '') + `（${currentGroupLabel}）`;
+    }
+
+    const btn1 = document.getElementById('btnGroupA');
+    const btn2 = document.getElementById('btnGroupB');
+    if (btn1 && btn2) {
+        btn1.innerText = GROUP_LABELS.team1;
+        btn2.innerText = GROUP_LABELS.team2;
+        btn1.className = `btn btn-sm ${currentGroup === 'team1' ? 'btn-primary' : 'btn-secondary'}`;
+        btn2.className = `btn btn-sm ${currentGroup === 'team2' ? 'btn-primary' : 'btn-secondary'}`;
+    }
+
+    document.querySelectorAll('a[href]').forEach(a => {
+        const href = a.getAttribute('href');
+        if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('javascript:')) return;
+        const [pathPart] = href.split('?');
+        if (pathPart === 'index.html' || pathPart === 'pageB.html') {
+            a.setAttribute('href', `${pathPart}?group=${currentGroup}`);
+        }
+    });
+}
+initGroupUI();
+    // ===========================
+
+    const playersRef = ref(db, groupPath('players'));
     const daysArr = ["四", "五", "六", "日", "一", "二", "三"];
     let globalPlayers = [];
 
@@ -487,7 +570,6 @@
         }
     };
 
-    // 判斷角色結構/職業是否有變動（純修改 CP 算 false）
     function hasCharacterStructureChanged(oldChars = [], newChars = []) {
         if (oldChars.length !== newChars.length) return true;
 
@@ -512,7 +594,6 @@
         const existingPlayer = globalPlayers.find(p => p.name === name);
         const oldChars = Array.isArray(existingPlayer?.characters) ? existingPlayer.characters : [];
 
-        // 先組裝新角色清單，沿用舊角色 id 與 used 狀態
         const draftChars = [];
         const usedOldIds = new Set();
 
@@ -552,29 +633,27 @@
 
         if (existingPlayer) {
             const charChanged = hasCharacterStructureChanged(oldChars, draftChars);
-            const raidsSnap = await get(ref(db, 'raids'));
+            const raidsSnap = await get(ref(db, groupPath('raids')));
             const raidsData = raidsSnap.val() || {};
             const updates = {};
             let removedRaidNames = [];
 
             if (charChanged) {
-                // 角色有變動：檢查哪些團有該玩家，將其移出並釋出未被其他團佔用的角色
                 Object.keys(raidsData).forEach(raidId => {
                     const raid = raidsData[raidId];
                     if (raid.members && Array.isArray(raid.members)) {
                         if (raid.members.some(m => m.playerName === name)) {
-                            updates[`raids/${raidId}/members`] = raid.members.filter(m => m.playerName !== name);
+                            updates[groupPath(`raids/${raidId}/members`)] = raid.members.filter(m => m.playerName !== name);
                             removedRaidNames.push(`[週${raid.day}] ${raid.name}`);
                         }
                     }
                 });
 
-                // 退團後將 draftChars 的 used 狀態重設為未出團
                 draftChars.forEach(c => { c.used = false; });
 
                 if (removedRaidNames.length > 0) {
-                    const notifRef = push(ref(db, 'notifications'));
-                    updates[`notifications/${notifRef.key}`] = {
+                    const notifRef = push(ref(db, groupPath('notifications')));
+                    updates[groupPath(`notifications/${notifRef.key}`)] = {
                         id: notifRef.key,
                         playerName: name,
                         raids: removedRaidNames,
@@ -588,7 +667,6 @@
                     alert('✅ 角色配置與個人資訊已更新！');
                 }
             } else {
-                // 僅修改戰力 / 時間 / 備註：保留在團內，並同步更新已排入團員的 CP
                 Object.keys(raidsData).forEach(raidId => {
                     const raid = raidsData[raidId];
                     if (raid.members && Array.isArray(raid.members)) {
@@ -605,7 +683,7 @@
                             return m;
                         });
                         if (touched) {
-                            updates[`raids/${raidId}/members`] = nextMembers;
+                            updates[groupPath(`raids/${raidId}/members`)] = nextMembers;
                         }
                     }
                 });
@@ -615,13 +693,13 @@
                 alert('✅ 戰力與資訊已更新（已排團成員保留，不會退團）！');
             }
         } else {
-            alert('🎉 報名登記成功！');
+            alert(`🎉 [${currentGroup}團體] 報名登記成功！`);
         }
 
         const remD = draftChars.filter(c => c.role === 'D' && !c.used).length;
         const remS = draftChars.filter(c => c.role === 'S' && !c.used).length;
 
-        await set(ref(db, 'players/' + name), {
+        await set(ref(db, groupPath('players/' + name)), {
             name,
             totalD: dCount,
             remD,
@@ -681,13 +759,13 @@
     });
 
     window.deletePlayer = function(name) {
-        if (confirm(`確定要刪除 ${name} 嗎？`)) {
-            remove(ref(db, 'players/' + name));
+        if (confirm(`確定要刪除 [${currentGroup}團體] 的 ${name} 嗎？`)) {
+            remove(ref(db, groupPath('players/' + name)));
         }
     };
 
     document.getElementById('btnClearData').addEventListener('click', () => {
-        if (confirm("⚠️ 確定要清空雲端所有玩家資料嗎？")) {
+        if (confirm(`⚠️ 確定要清空【${currentGroup}團體】雲端所有玩家資料嗎？（不會影響另一團體）`)) {
             remove(playersRef);
         }
     });
@@ -695,7 +773,7 @@
     function renderBoard(players) {
         const container = document.getElementById('timeBoardContainer');
         if (players.length === 0) {
-            container.innerHTML = '<p style="color: var(--text-sub); text-align: center; width: 100%;">目前雲端無報名資料。</p>';
+            container.innerHTML = `<p style="color: var(--text-sub); text-align: center; width: 100%;">目前【${currentGroup}團體】雲端無報名資料。</p>`;
             return;
         }
 
@@ -748,7 +826,7 @@
     function renderPlayerList(players) {
         const container = document.getElementById('playerList');
         if (players.length === 0) {
-            container.innerHTML = '<p style="color: var(--text-sub);">目前無玩家資料。</p>';
+            container.innerHTML = `<p style="color: var(--text-sub);">目前【${currentGroup}團體】無玩家資料。</p>`;
             return;
         }
 
