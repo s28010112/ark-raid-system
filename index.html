@@ -827,8 +827,8 @@
                 const remSlots = Math.max(0, MAX_RAIDS_PER_CHAR - usedRaids.length);
                 const isFull = remSlots === 0;
                 const statusText = isFull
-                    ? ' (已滿3場)'
-                    : ` (剩${remSlots}/${MAX_RAIDS_PER_CHAR}場${usedRaids.length > 0 ? '·已排:' + usedRaids.join('/') : ''})`;
+                ? ' (已滿3場)'
+                : ` (剩${remSlots}/${MAX_RAIDS_PER_CHAR}場)`;
                 return `<span class="badge ${isFull ? 'badge-used' : roleBadge}">${c.role} | ${c.job} : ${c.cp} CP${statusText}</span>`;
             }).join(' ');
 
