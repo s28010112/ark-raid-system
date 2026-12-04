@@ -297,13 +297,6 @@
 <div class="container">
     <header>
         <h1 id="pageMainTitle">失落的方舟 副本排團系統</h1>
-        <div>
-            <div class="group-switcher">
-                <span style="font-size: 0.85rem; color: var(--text-sub);">目前分流：</span>
-                <button type="button" id="btnGroupA" class="btn btn-sm btn-secondary" onclick="switchGroup('team1')">team1</button>
-				<button type="button" id="btnGroupB" class="btn btn-sm btn-secondary" onclick="switchGroup('team2')">team2</button>
-            </div>
-        </div>
         <a href="pageB.html" class="header-nav-btn">前往排團控制台 🚀</a>
     </header>
 
@@ -393,23 +386,17 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
-    // ===== 團體分流核心設定 =====
-// ===== 團體分流核心設定（team1 / team2） =====
+// ===== 團體分流核心設定（純網址參數分流） =====
 const VALID_GROUPS = ['team1', 'team2'];
 const GROUP_LABELS = {
-    team1: 'team1', // 想顯示大寫可改為 'Team 1'
-    team2: 'team2'  // 想顯示大寫可改為 'Team 2'
+    team1: 'team1',
+    team2: 'team2'
 };
 
 function getCurrentGroup() {
     const params = new URLSearchParams(window.location.search);
     const fromUrl = (params.get('group') || '').toLowerCase();
-    if (VALID_GROUPS.includes(fromUrl)) {
-        localStorage.setItem('raid_active_group', fromUrl);
-        return fromUrl;
-    }
-    const fromStorage = (localStorage.getItem('raid_active_group') || '').toLowerCase();
-    return VALID_GROUPS.includes(fromStorage) ? fromStorage : 'team1';
+    return VALID_GROUPS.includes(fromUrl) ? fromUrl : 'team1';
 }
 
 const currentGroup = getCurrentGroup();
@@ -420,14 +407,6 @@ function groupPath(subPath = '') {
     return clean ? `groups/${currentGroup}/${clean}` : `groups/${currentGroup}`;
 }
 
-window.switchGroup = function(targetGroup) {
-    if (!VALID_GROUPS.includes(targetGroup)) return;
-    localStorage.setItem('raid_active_group', targetGroup);
-    const url = new URL(window.location.href);
-    url.searchParams.set('group', targetGroup);
-    window.location.href = url.toString();
-};
-
 function initGroupUI() {
     document.title = `[${currentGroupLabel}] ` + document.title.replace(/^\[[^\]]+\]\s*/, '');
     const mainTitleEl = document.getElementById('pageMainTitle');
@@ -435,15 +414,7 @@ function initGroupUI() {
         mainTitleEl.innerText = mainTitleEl.innerText.replace(/（.*?）$/, '') + `（${currentGroupLabel}）`;
     }
 
-    const btn1 = document.getElementById('btnGroupA');
-    const btn2 = document.getElementById('btnGroupB');
-    if (btn1 && btn2) {
-        btn1.innerText = GROUP_LABELS.team1;
-        btn2.innerText = GROUP_LABELS.team2;
-        btn1.className = `btn btn-sm ${currentGroup === 'team1' ? 'btn-primary' : 'btn-secondary'}`;
-        btn2.className = `btn btn-sm ${currentGroup === 'team2' ? 'btn-primary' : 'btn-secondary'}`;
-    }
-
+    // 確保點擊「前往排團控制台 / 前往登記版」時依然保留 ?group=
     document.querySelectorAll('a[href]').forEach(a => {
         const href = a.getAttribute('href');
         if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('javascript:')) return;
@@ -454,7 +425,7 @@ function initGroupUI() {
     });
 }
 initGroupUI();
-    // ===========================
+// =============================================
 
     const playersRef = ref(db, groupPath('players'));
     const daysArr = ["四", "五", "六", "日", "一", "二", "三"];
