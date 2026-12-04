@@ -43,17 +43,6 @@
             margin-bottom: 8px;
         }
 
-        .group-switcher {
-            display: inline-flex;
-            gap: 8px;
-            align-items: center;
-            background: var(--card-bg);
-            padding: 6px 12px;
-            border-radius: 8px;
-            border: 1px solid var(--card-border);
-            margin-bottom: 10px;
-        }
-
         .header-nav-btn {
             display: inline-block;
             margin-top: 6px;
@@ -362,7 +351,7 @@
     </div>
 
     <footer>
-        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.7 </div>
+        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.8 </div>
         <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
     </footer>
 </div>
@@ -386,50 +375,59 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
-// ===== 團體分流核心設定（純網址參數分流） =====
-const VALID_GROUPS = ['team1', 'team2'];
-const GROUP_LABELS = {
-    team1: 'team1',
-    team2: 'team2'
-};
+    // ===== 團體分流核心設定（純網址參數分流） =====
+    const VALID_GROUPS = ['team1', 'team2', 'team3', 'team4'];
+    const GROUP_LABELS = {
+        team1: 'team1',
+        team2: 'team2',
+        team3: 'team3',
+        team4: 'team4'
+    };
 
-function getCurrentGroup() {
-    const params = new URLSearchParams(window.location.search);
-    const fromUrl = (params.get('group') || '').toLowerCase();
-    return VALID_GROUPS.includes(fromUrl) ? fromUrl : 'team1';
-}
-
-const currentGroup = getCurrentGroup();
-const currentGroupLabel = GROUP_LABELS[currentGroup] || currentGroup;
-
-function groupPath(subPath = '') {
-    const clean = subPath.replace(/^\/+/, '');
-    return clean ? `groups/${currentGroup}/${clean}` : `groups/${currentGroup}`;
-}
-
-function initGroupUI() {
-    document.title = `[${currentGroupLabel}] ` + document.title.replace(/^\[[^\]]+\]\s*/, '');
-    const mainTitleEl = document.getElementById('pageMainTitle');
-    if (mainTitleEl) {
-        mainTitleEl.innerText = mainTitleEl.innerText.replace(/（.*?）$/, '') + `（${currentGroupLabel}）`;
+    function getCurrentGroup() {
+        const params = new URLSearchParams(window.location.search);
+        const fromUrl = (params.get('group') || '').toLowerCase();
+        return VALID_GROUPS.includes(fromUrl) ? fromUrl : 'team1';
     }
 
-    // 確保點擊「前往排團控制台 / 前往登記版」時依然保留 ?group=
-    document.querySelectorAll('a[href]').forEach(a => {
-        const href = a.getAttribute('href');
-        if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('javascript:')) return;
-        const [pathPart] = href.split('?');
-        if (pathPart === 'index.html' || pathPart === 'pageB.html') {
-            a.setAttribute('href', `${pathPart}?group=${currentGroup}`);
-        }
-    });
-}
-initGroupUI();
-// =============================================
+    const currentGroup = getCurrentGroup();
+    const currentGroupLabel = GROUP_LABELS[currentGroup] || currentGroup;
 
+    function groupPath(subPath = '') {
+        const clean = subPath.replace(/^\/+/, '');
+        return clean ? `groups/${currentGroup}/${clean}` : `groups/${currentGroup}`;
+    }
+
+    function initGroupUI() {
+        document.title = `[${currentGroupLabel}] 失落的方舟 副本排團系統`;
+        document.getElementById('pageMainTitle').innerText = `失落的方舟 副本排團系統（${currentGroupLabel}）`;
+
+        document.querySelectorAll('a[href]').forEach(a => {
+            const href = a.getAttribute('href');
+            if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('javascript:')) return;
+            const [pathPart] = href.split('?');
+            if (pathPart === 'index.html' || pathPart === 'pageB.html') {
+                a.setAttribute('href', `${pathPart}?group=${currentGroup}`);
+            }
+        });
+    }
+    initGroupUI();
+    // =============================================
+
+    const MAX_RAIDS_PER_CHAR = 3;
     const playersRef = ref(db, groupPath('players'));
     const daysArr = ["四", "五", "六", "日", "一", "二", "三"];
     let globalPlayers = [];
+
+    // 取得角色已參加的副本名稱清單（相容舊版 used: true）
+    function getCharUsedRaids(c) {
+        if (Array.isArray(c.usedRaids)) return c.usedRaids;
+        return c.used ? ['已排團'] : [];
+    }
+
+    function isCharAvailable(c) {
+        return getCharUsedRaids(c).length < MAX_RAIDS_PER_CHAR;
+    }
 
     window.generateCharacterInputs = function(prefillChars = null) {
         const dCount = Math.min(12, Math.max(0, parseInt(document.getElementById('dCount').value) || 0));
@@ -450,6 +448,7 @@ initGroupUI();
                 currentD.push({
                     id: card.getAttribute('data-id') || '',
                     used: card.getAttribute('data-used') === 'true',
+                    usedRaids: JSON.parse(card.getAttribute('data-used-raids') || '[]'),
                     job: card.querySelector('.char-job').value,
                     cp: card.querySelector('.char-cp').value
                 });
@@ -458,6 +457,7 @@ initGroupUI();
                 currentS.push({
                     id: card.getAttribute('data-id') || '',
                     used: card.getAttribute('data-used') === 'true',
+                    usedRaids: JSON.parse(card.getAttribute('data-used-raids') || '[]'),
                     job: card.querySelector('.char-job').value,
                     cp: card.querySelector('.char-cp').value
                 });
@@ -471,9 +471,10 @@ initGroupUI();
         let html = '';
 
         for (let i = 0; i < dCount; i++) {
-            const saved = currentD[i] || { id: '', used: false, job: '', cp: '' };
+            const saved = currentD[i] || { id: '', used: false, usedRaids: [], job: '', cp: '' };
+            const usedRaidsJson = JSON.stringify(getCharUsedRaids(saved)).replace(/"/g, '&quot;');
             html += `
-                <div class="char-input-card" data-role="D" data-index="${i}" data-id="${saved.id || ''}" data-used="${Boolean(saved.used)}">
+                <div class="char-input-card" data-role="D" data-index="${i}" data-id="${saved.id || ''}" data-used="${Boolean(saved.used)}" data-used-raids="${usedRaidsJson}">
                     <span class="badge badge-d">D${i + 1}</span>
                     <input type="text" class="char-job" placeholder="職業 (例:武神)" value="${saved.job}" required style="flex: 1.2;">
                     <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${saved.cp}" required style="flex: 1;">
@@ -482,9 +483,10 @@ initGroupUI();
         }
 
         for (let i = 0; i < sCount; i++) {
-            const saved = currentS[i] || { id: '', used: false, job: '', cp: '' };
+            const saved = currentS[i] || { id: '', used: false, usedRaids: [], job: '', cp: '' };
+            const usedRaidsJson = JSON.stringify(getCharUsedRaids(saved)).replace(/"/g, '&quot;');
             html += `
-                <div class="char-input-card" data-role="S" data-index="${i}" data-id="${saved.id || ''}" data-used="${Boolean(saved.used)}">
+                <div class="char-input-card" data-role="S" data-index="${i}" data-id="${saved.id || ''}" data-used="${Boolean(saved.used)}" data-used-raids="${usedRaidsJson}">
                     <span class="badge badge-s">S${i + 1}</span>
                     <input type="text" class="char-job" placeholder="職業 (例:詩人)" value="${saved.job}" required style="flex: 1.2;">
                     <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${saved.cp}" required style="flex: 1;">
@@ -584,12 +586,14 @@ initGroupUI();
 
             if (matchedOld?.id) usedOldIds.add(matchedOld.id);
 
+            const prevUsedRaids = matchedOld ? getCharUsedRaids(matchedOld) : [];
             draftChars.push({
                 id: matchedOld?.id || `${role}_${idx}_${Date.now()}`,
                 role,
                 job,
                 cp,
-                used: Boolean(matchedOld?.used)
+                usedRaids: prevUsedRaids,
+                used: prevUsedRaids.length >= MAX_RAIDS_PER_CHAR
             });
         });
 
@@ -620,7 +624,10 @@ initGroupUI();
                     }
                 });
 
-                draftChars.forEach(c => { c.used = false; });
+                draftChars.forEach(c => {
+                    c.usedRaids = [];
+                    c.used = false;
+                });
 
                 if (removedRaidNames.length > 0) {
                     const notifRef = push(ref(db, groupPath('notifications')));
@@ -664,11 +671,11 @@ initGroupUI();
                 alert('✅ 戰力與資訊已更新（已排團成員保留，不會退團）！');
             }
         } else {
-            alert(`🎉 [${currentGroup}團體] 報名登記成功！`);
+            alert(`🎉 [${currentGroupLabel}] 報名登記成功！`);
         }
 
-        const remD = draftChars.filter(c => c.role === 'D' && !c.used).length;
-        const remS = draftChars.filter(c => c.role === 'S' && !c.used).length;
+        const remD = draftChars.filter(c => c.role === 'D' && isCharAvailable(c)).length;
+        const remS = draftChars.filter(c => c.role === 'S' && isCharAvailable(c)).length;
 
         await set(ref(db, groupPath('players/' + name)), {
             name,
@@ -730,13 +737,13 @@ initGroupUI();
     });
 
     window.deletePlayer = function(name) {
-        if (confirm(`確定要刪除 [${currentGroup}團體] 的 ${name} 嗎？`)) {
+        if (confirm(`確定要刪除 [${currentGroupLabel}] 的 ${name} 嗎？`)) {
             remove(ref(db, groupPath('players/' + name)));
         }
     };
 
     document.getElementById('btnClearData').addEventListener('click', () => {
-        if (confirm(`⚠️ 確定要清空【${currentGroup}團體】雲端所有玩家資料嗎？（不會影響另一團體）`)) {
+        if (confirm(`⚠️ 確定要清空【${currentGroupLabel}】雲端所有玩家資料嗎？（不會影響其他分流）`)) {
             remove(playersRef);
         }
     });
@@ -744,7 +751,7 @@ initGroupUI();
     function renderBoard(players) {
         const container = document.getElementById('timeBoardContainer');
         if (players.length === 0) {
-            container.innerHTML = `<p style="color: var(--text-sub); text-align: center; width: 100%;">目前【${currentGroup}團體】雲端無報名資料。</p>`;
+            container.innerHTML = `<p style="color: var(--text-sub); text-align: center; width: 100%;">目前【${currentGroupLabel}】雲端無報名資料。</p>`;
             return;
         }
 
@@ -766,8 +773,8 @@ initGroupUI();
                 dayPlayers.forEach(p => {
                     let timeStr = p.schedule[day];
                     const chars = p.characters || [];
-                    const remD = chars.length > 0 ? chars.filter(c => c.role === 'D' && !c.used).length : (p.remD ?? 0);
-                    const remS = chars.length > 0 ? chars.filter(c => c.role === 'S' && !c.used).length : (p.remS ?? 0);
+                    const remD = chars.length > 0 ? chars.filter(c => c.role === 'D' && isCharAvailable(c)).length : (p.remD ?? 0);
+                    const remS = chars.length > 0 ? chars.filter(c => c.role === 'S' && isCharAvailable(c)).length : (p.remS ?? 0);
 
                     html += `
                         <div class="board-player-card">
@@ -797,7 +804,7 @@ initGroupUI();
     function renderPlayerList(players) {
         const container = document.getElementById('playerList');
         if (players.length === 0) {
-            container.innerHTML = `<p style="color: var(--text-sub);">目前【${currentGroup}團體】無玩家資料。</p>`;
+            container.innerHTML = `<p style="color: var(--text-sub);">目前【${currentGroupLabel}】無玩家資料。</p>`;
             return;
         }
 
@@ -811,13 +818,18 @@ initGroupUI();
                 .join(', ');
 
             const chars = p.characters || [];
-            const remD = chars.length > 0 ? chars.filter(c => c.role === 'D' && !c.used).length : (p.remD ?? 0);
-            const remS = chars.length > 0 ? chars.filter(c => c.role === 'S' && !c.used).length : (p.remS ?? 0);
+            const remD = chars.length > 0 ? chars.filter(c => c.role === 'D' && isCharAvailable(c)).length : (p.remD ?? 0);
+            const remS = chars.length > 0 ? chars.filter(c => c.role === 'S' && isCharAvailable(c)).length : (p.remS ?? 0);
 
             const charListHtml = chars.map(c => {
                 const roleBadge = c.role === 'D' ? 'badge-d' : 'badge-s';
-                const statusText = c.used ? ' (已排團)' : '';
-                return `<span class="badge ${c.used ? 'badge-used' : roleBadge}">${c.role} | ${c.job} : ${c.cp} CP${statusText}</span>`;
+                const usedRaids = getCharUsedRaids(c);
+                const remSlots = Math.max(0, MAX_RAIDS_PER_CHAR - usedRaids.length);
+                const isFull = remSlots === 0;
+                const statusText = isFull
+                    ? ' (已滿3場)'
+                    : ` (剩${remSlots}/${MAX_RAIDS_PER_CHAR}場${usedRaids.length > 0 ? '·已排:' + usedRaids.join('/') : ''})`;
+                return `<span class="badge ${isFull ? 'badge-used' : roleBadge}">${c.role} | ${c.job} : ${c.cp} CP${statusText}</span>`;
             }).join(' ');
 
             const noteHtml = p.note
