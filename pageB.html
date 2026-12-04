@@ -40,7 +40,18 @@
         header h1 {
             font-size: 1.8rem;
             color: #60a5fa;
-            margin-bottom: 4px;
+            margin-bottom: 8px;
+        }
+
+        .group-switcher {
+            display: inline-flex;
+            gap: 8px;
+            align-items: center;
+            background: var(--card-bg);
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--card-border);
+            margin-bottom: 10px;
         }
 
         .card {
@@ -155,7 +166,7 @@
 
         .header-nav-btn {
             display: inline-block;
-            margin-top: 10px;
+            margin-top: 6px;
             background: #10b981;
             color: white;
             padding: 8px 16px;
@@ -377,7 +388,14 @@
 
 <div class="container">
     <header>
-        <h1>🎮 副本排團控制台</h1>
+        <h1 id="pageMainTitle">🎮 副本排團控制台</h1>
+        <div>
+            <div class="group-switcher">
+                <span style="font-size: 0.85rem; color: var(--text-sub);">目前分流：</span>
+                <button type="button" id="btnGroupA" class="btn btn-sm btn-secondary" onclick="switchGroup('team1')">team1</button>
+                <button type="button" id="btnGroupB" class="btn btn-sm btn-secondary" onclick="switchGroup('team2')">team2</button>
+            </div>
+        </div>
         <a href="index.html" class="header-nav-btn">前往登記版 🚀</a>
     </header>
 
@@ -436,7 +454,7 @@
     </div>
 	
     <footer>
-        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.6</div>
+        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.7 </div>
         <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
     </footer>
 
@@ -499,6 +517,65 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
+    // ===== 團體分流核心設定（team1 / team2） =====
+    const VALID_GROUPS = ['team1', 'team2'];
+    const GROUP_LABELS = {
+        team1: 'team1',
+        team2: 'team2'
+    };
+
+    function getCurrentGroup() {
+        const params = new URLSearchParams(window.location.search);
+        const fromUrl = (params.get('group') || '').toLowerCase();
+        if (VALID_GROUPS.includes(fromUrl)) {
+            localStorage.setItem('raid_active_group', fromUrl);
+            return fromUrl;
+        }
+        const fromStorage = (localStorage.getItem('raid_active_group') || '').toLowerCase();
+        return VALID_GROUPS.includes(fromStorage) ? fromStorage : 'team1';
+    }
+
+    const currentGroup = getCurrentGroup();
+    const currentGroupLabel = GROUP_LABELS[currentGroup] || currentGroup;
+
+    function groupPath(subPath = '') {
+        const clean = subPath.replace(/^\/+/, '');
+        return clean ? `groups/${currentGroup}/${clean}` : `groups/${currentGroup}`;
+    }
+
+    window.switchGroup = function(targetGroup) {
+        if (!VALID_GROUPS.includes(targetGroup)) return;
+        localStorage.setItem('raid_active_group', targetGroup);
+        const url = new URL(window.location.href);
+        url.searchParams.set('group', targetGroup);
+        window.location.href = url.toString();
+    };
+
+    function initGroupUI() {
+        document.title = `[${currentGroupLabel}] 副本排團控制台`;
+        document.getElementById('pageMainTitle').innerText = `🎮 副本排團控制台（${currentGroupLabel}）`;
+
+        const btn1 = document.getElementById('btnGroupA');
+        const btn2 = document.getElementById('btnGroupB');
+        if (btn1 && btn2) {
+            btn1.innerText = GROUP_LABELS.team1;
+            btn2.innerText = GROUP_LABELS.team2;
+            btn1.className = `btn btn-sm ${currentGroup === 'team1' ? 'btn-primary' : 'btn-secondary'}`;
+            btn2.className = `btn btn-sm ${currentGroup === 'team2' ? 'btn-primary' : 'btn-secondary'}`;
+        }
+
+        document.querySelectorAll('a[href]').forEach(a => {
+            const href = a.getAttribute('href');
+            if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('javascript:')) return;
+            const [pathPart] = href.split('?');
+            if (pathPart === 'index.html' || pathPart === 'pageB.html') {
+                a.setAttribute('href', `${pathPart}?group=${currentGroup}`);
+            }
+        });
+    }
+    initGroupUI();
+    // =============================================
+
     let playersData = [];
     let raidCards = [];
     let notificationsList = [];
@@ -513,7 +590,7 @@
         };
     }
 
-    onValue(ref(db, 'notifications'), (snapshot) => {
+    onValue(ref(db, groupPath('notifications')), (snapshot) => {
         const data = snapshot.val();
         notificationsList = data
             ? Object.values(data).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
@@ -547,20 +624,20 @@
 
     window.dismissNotification = function(id) {
         if (!id) return;
-        remove(ref(db, `notifications/${id}`));
+        remove(ref(db, groupPath(`notifications/${id}`)));
     };
 
     window.clearAllNotifications = function() {
-        remove(ref(db, 'notifications'));
+        remove(ref(db, groupPath('notifications')));
     };
 
-    onValue(ref(db, 'players'), (snapshot) => {
+    onValue(ref(db, groupPath('players')), (snapshot) => {
         const data = snapshot.val();
         playersData = data ? Object.values(data) : [];
         renderRaidCards();
     });
 
-    onValue(ref(db, 'raids'), (snapshot) => {
+    onValue(ref(db, groupPath('raids')), (snapshot) => {
         const data = snapshot.val();
         raidCards = data ? Object.values(data) : [];
         renderRaidCards();
@@ -574,7 +651,7 @@
         const note = document.getElementById('raidNote').value.trim();
         const raidId = 'raid_' + Date.now();
 
-        set(ref(db, 'raids/' + raidId), {
+        set(ref(db, groupPath('raids/' + raidId)), {
             id: raidId,
             day,
             name,
@@ -613,7 +690,7 @@
         const time = document.getElementById('editRaidTime').value.trim();
         const note = document.getElementById('editRaidNote').value.trim();
 
-        update(ref(db, `raids/${raidId}`), { day, name, time, note }).then(() => {
+        update(ref(db, groupPath(`raids/${raidId}`)), { day, name, time, note }).then(() => {
             closeEditModal();
         });
     });
@@ -624,20 +701,20 @@
             return;
         }
 
-        if (!confirm("⚠️ 警告：確定要清除所有副本卡片嗎？\n清空後所有角色將會恢復為可出團狀態！")) return;
+        if (!confirm(`⚠️ 警告：確定要清除【${currentGroupLabel}】的所有副本卡片嗎？\n清空後本團所有角色將會恢復為可出團狀態！`)) return;
 
         const updates = {};
         playersData.forEach(p => {
             if (p.characters) {
                 const resetChars = p.characters.map(c => ({ ...c, used: false }));
-                updates[`players/${p.name}/characters`] = resetChars;
-                updates[`players/${p.name}/remD`] = resetChars.filter(c => c.role === 'D').length;
-                updates[`players/${p.name}/remS`] = resetChars.filter(c => c.role === 'S').length;
+                updates[groupPath(`players/${p.name}/characters`)] = resetChars;
+                updates[groupPath(`players/${p.name}/remD`)] = resetChars.filter(c => c.role === 'D').length;
+                updates[groupPath(`players/${p.name}/remS`)] = resetChars.filter(c => c.role === 'S').length;
             }
         });
 
         update(ref(db), updates).then(() => {
-            remove(ref(db, 'raids'));
+            remove(ref(db, groupPath('raids')));
         });
     };
 
@@ -653,14 +730,14 @@
                     const updatedChars = p.characters.map(c => 
                         c.id === m.charId ? { ...c, used: false } : c
                     );
-                    updates[`players/${p.name}/characters`] = updatedChars;
-                    updates[`players/${p.name}/remD`] = updatedChars.filter(c => c.role === 'D' && !c.used).length;
-                    updates[`players/${p.name}/remS`] = updatedChars.filter(c => c.role === 'S' && !c.used).length;
+                    updates[groupPath(`players/${p.name}/characters`)] = updatedChars;
+                    updates[groupPath(`players/${p.name}/remD`)] = updatedChars.filter(c => c.role === 'D' && !c.used).length;
+                    updates[groupPath(`players/${p.name}/remS`)] = updatedChars.filter(c => c.role === 'S' && !c.used).length;
                 }
             });
             update(ref(db), updates);
         }
-        remove(ref(db, 'raids/' + raidId));
+        remove(ref(db, groupPath('raids/' + raidId)));
     };
 
     window.setCardRoleFilter = function(raidId, role) {
@@ -727,9 +804,9 @@
             c.id === charId ? { ...c, used: true } : c
         );
         const updates = {};
-        updates[`players/${player.name}/characters`] = updatedChars;
-        updates[`players/${player.name}/remD`] = updatedChars.filter(c => c.role === 'D' && !c.used).length;
-        updates[`players/${player.name}/remS`] = updatedChars.filter(c => c.role === 'S' && !c.used).length;
+        updates[groupPath(`players/${player.name}/characters`)] = updatedChars;
+        updates[groupPath(`players/${player.name}/remD`)] = updatedChars.filter(c => c.role === 'D' && !c.used).length;
+        updates[groupPath(`players/${player.name}/remS`)] = updatedChars.filter(c => c.role === 'S' && !c.used).length;
         update(ref(db), updates);
 
         members.push({
@@ -744,7 +821,7 @@
             cardFilterState[raidId].selectedPlayer = '';
         }
 
-        update(ref(db, `raids/${raidId}`), { members });
+        update(ref(db, groupPath(`raids/${raidId}`)), { members });
     };
 
     window.removePlayerFromRaid = function(raidId, memberIndex) {
@@ -759,21 +836,21 @@
                 c.id === removedMember.charId ? { ...c, used: false } : c
             );
             const updates = {};
-            updates[`players/${player.name}/characters`] = updatedChars;
-            updates[`players/${player.name}/remD`] = updatedChars.filter(c => c.role === 'D' && !c.used).length;
-            updates[`players/${player.name}/remS`] = updatedChars.filter(c => c.role === 'S' && !c.used).length;
+            updates[groupPath(`players/${player.name}/characters`)] = updatedChars;
+            updates[groupPath(`players/${player.name}/remD`)] = updatedChars.filter(c => c.role === 'D' && !c.used).length;
+            updates[groupPath(`players/${player.name}/remS`)] = updatedChars.filter(c => c.role === 'S' && !c.used).length;
             update(ref(db), updates);
         }
 
         const members = [...raid.members];
         members.splice(memberIndex, 1);
-        update(ref(db, `raids/${raidId}`), { members });
+        update(ref(db, groupPath(`raids/${raidId}`)), { members });
     };
 
     function renderRaidCards() {
         const container = document.getElementById('raidCardsContainer');
         if (raidCards.length === 0) {
-            container.innerHTML = '<p style="color: var(--text-sub); grid-column: 1/-1; text-align: center;">目前雲端尚未建立任何副本小卡。</p>';
+            container.innerHTML = `<p style="color: var(--text-sub); grid-column: 1/-1; text-align: center;">目前【${currentGroupLabel}】雲端尚未建立任何副本小卡。</p>`;
             return;
         }
 
