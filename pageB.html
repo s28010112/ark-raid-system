@@ -556,126 +556,66 @@
     </div>
 </div>
 
-<!-- Firebase SDK (Modular ESM) -->
+<!-- Firebase SDK (Modular ESM) + 共用模組 -->
 <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getDatabase, ref, set, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import { ref, set, onValue, remove, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import {
+        db, MAX_RAIDS_PER_CHAR, MAX_RAID_MEMBERS, currentGroupLabel, groupPath, rewriteGroupLinks,
+        escapeHtml, toArray, getRaidKey, sortMembersFixedDS, normalizeRaids, buildCharUsage, getCharUsage
+    } from './js/common.js';
 
-    const firebaseConfig = {
-        apiKey: "AIzaSyA3ja4Ze-6N6ZWq8jjfCmTxGKt1jPh6l14",
-        authDomain: "bossschedule-da67c.firebaseapp.com",
-        databaseURL: "https://bossschedule-da67c-default-rtdb.asia-southeast1.firebasedatabase.app",
-        projectId: "bossschedule-da67c",
-        storageBucket: "bossschedule-da67c.firebasestorage.app",
-        messagingSenderId: "708815810822",
-        appId: "1:708815810822:web:68ca6c64639b2bdfd1ae87",
-        measurementId: "G-7VN2HSCE39"
-    };
+    document.title = `[${currentGroupLabel}] 副本排團控制台`;
+    document.getElementById('pageMainTitle').innerText = `🎮 副本排團控制台（${currentGroupLabel}）`;
+    rewriteGroupLinks();
 
-    const app = initializeApp(firebaseConfig);
-    const db = getDatabase(app);
-
-    // ===== 團體分流核心設定（純網址參數分流） =====
-    const VALID_GROUPS = ['team1', 'team2', 'team3', 'team4'];
-    const GROUP_LABELS = {
-        team1: 'team1',
-        team2: 'team2',
-        team3: 'team3',
-        team4: 'team4'
-    };
-
-    function getCurrentGroup() {
-        const params = new URLSearchParams(window.location.search);
-        const fromUrl = (params.get('group') || '').toLowerCase();
-        return VALID_GROUPS.includes(fromUrl) ? fromUrl : 'team1';
-    }
-
-    const currentGroup = getCurrentGroup();
-    const currentGroupLabel = GROUP_LABELS[currentGroup] || currentGroup;
-
-    function groupPath(subPath = '') {
-        const clean = subPath.replace(/^\/+/, '');
-        return clean ? `groups/${currentGroup}/${clean}` : `groups/${currentGroup}`;
-    }
-
-    function initGroupUI() {
-        document.title = `[${currentGroupLabel}] 副本排團控制台`;
-        document.getElementById('pageMainTitle').innerText = `🎮 副本排團控制台（${currentGroupLabel}）`;
-
-        document.querySelectorAll('a[href]').forEach(a => {
-            const href = a.getAttribute('href');
-            if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('javascript:')) return;
-            const [pathPart] = href.split('?');
-            if (pathPart === 'index.html' || pathPart === 'pageB.html') {
-                a.setAttribute('href', `${pathPart}?group=${currentGroup}`);
-            }
-        });
-    }
-    initGroupUI();
-    // =============================================
-
-    const MAX_RAIDS_PER_CHAR = 3;
+    const raidsRef = ref(db, groupPath('raids'));
     let playersData = [];
     let raidCards = [];
     let notificationsList = [];
+    let charUsage = new Map();   // #5：角色已排場次一律由 raids 推算
     const cardFilterState = {};
     let editingMembersDraft = [];
 
-    // 固定排序函式：D 在前（1~6），S 在後（7~8），同職業維持原本相對順序
-    function sortMembersFixedDS(members = []) {
-        const dList = members.filter(m => m.role === 'D');
-        const sList = members.filter(m => m.role === 'S');
-        const others = members.filter(m => m.role !== 'D' && m.role !== 'S');
-        return [...dList, ...sList, ...others];
+    const memberKey = m => `${m.playerName}\u0000${m.charId}`;
+
+    function getFilterState(raidId) {
+        if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
+        return cardFilterState[raidId];
     }
 
-    // 抽取副本主名稱（例如「困終第一團」/「困終第二團」/「困終 1團」皆歸納為「困終」）
-    function getRaidKey(name = '') {
-        const cleaned = String(name || '')
-            .trim()
-            .replace(/\s+/g, '')
-            .replace(/(第?[一二三四五六七八九十百\d]+[團組隊車]|第?[一二三四五六七八九十百\d]+$|[A-Za-z]+團$)/g, '');
-        return cleaned || String(name || '').trim();
+    function sameTime(a, b) {
+        return String(a ?? '').trim() === String(b ?? '').trim();
     }
 
-    // 取得角色已排入的副本主名稱清單
-    function getCharUsedRaids(c) {
-        const keysFromCards = raidCards
-            .filter(r => Array.isArray(r.members) && r.members.some(m => m.charId === c.id))
-            .map(r => getRaidKey(r.name))
-            .filter(Boolean);
-
-        const keysFromData = Array.isArray(c.usedRaids)
-            ? c.usedRaids.map(n => getRaidKey(n)).filter(Boolean)
-            : [];
-
-        const merged = Array.from(new Set([...keysFromCards, ...keysFromData]));
-        if (merged.length > 0) return merged;
-        return c.used ? ['已排團'] : [];
+    function getUsedRaids(playerName, c) {
+        return getCharUsage(charUsage, playerName, c.id);
     }
 
-    // 角色是否還能打「指定副本」（未滿3場，且本週還沒打過同類副本）
-    function isCharAvailableForRaid(c, raidName = '') {
-        const usedRaids = getCharUsedRaids(c);
-        if (usedRaids.length >= MAX_RAIDS_PER_CHAR) return false;
+    // 角色是否還能打「指定副本」（未滿 3 場，且本週還沒打過同類副本）
+    function isCharAvailableForRaid(playerName, c, raidName = '') {
+        const used = getUsedRaids(playerName, c);
+        if (used.length >= MAX_RAIDS_PER_CHAR) return false;
         const targetKey = getRaidKey(raidName);
-        if (targetKey && usedRaids.some(k => getRaidKey(k) === targetKey)) return false;
+        if (targetKey && used.some(u => u.key === targetKey)) return false;
         return true;
     }
 
     function getLatestMemberInfo(member) {
         const p = playersData.find(x => x.name === member.playerName);
-        const char = p?.characters?.find(c => c.id === member.charId);
+        const char = toArray(p?.characters).find(c => c.id === member.charId);
         return {
             job: char ? char.job : (member.job || ''),
             cp: char ? (Number(char.cp) || 0) : (Number(member.cp) || 0)
         };
     }
 
+    // ===== 通知 =====
     onValue(ref(db, groupPath('notifications')), (snapshot) => {
         const data = snapshot.val();
         notificationsList = data
-            ? Object.values(data).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+            ? Object.entries(data)
+                .map(([key, n]) => ({ ...n, id: n.id || key }))
+                .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
             : [];
         renderNotifications();
     });
@@ -694,37 +634,40 @@
         listEl.innerHTML = notificationsList.map(n => `
             <div class="notify-item">
                 <div>
-                    <strong style="color:#fbbf24;">${n.summary || `${n.playerName} 修改了角色配置`}</strong>
+                    <strong style="color:#fbbf24;">${escapeHtml(n.summary || `${n.playerName} 修改了角色配置`)}</strong>
                     <div style="font-size:0.75rem; color:var(--text-sub); margin-top:2px;">
-                        ${n.createdAt ? new Date(n.createdAt).toLocaleString('zh-TW') : ''}
+                        ${n.createdAt ? escapeHtml(new Date(n.createdAt).toLocaleString('zh-TW')) : ''}
                     </div>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="dismissNotification('${n.id}')">已讀移除</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="dismiss" data-id="${escapeHtml(n.id)}">已讀移除</button>
             </div>
         `).join('');
     }
 
-    window.dismissNotification = function(id) {
-        if (!id) return;
-        remove(ref(db, groupPath(`notifications/${id}`)));
-    };
+    document.getElementById('notificationsList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action="dismiss"]');
+        if (!btn || !btn.dataset.id) return;
+        remove(ref(db, groupPath(`notifications/${btn.dataset.id}`)));
+    });
 
     window.clearAllNotifications = function() {
         remove(ref(db, groupPath('notifications')));
     };
 
+    // ===== 資料監聽 =====
     onValue(ref(db, groupPath('players')), (snapshot) => {
-        const data = snapshot.val();
-        playersData = data ? Object.values(data) : [];
+        const data = snapshot.val() || {};
+        playersData = Object.values(data).filter(p => p && typeof p === 'object' && p.name);
         renderRaidCards();
     });
 
-    onValue(ref(db, groupPath('raids')), (snapshot) => {
-        const data = snapshot.val();
-        raidCards = data ? Object.values(data) : [];
+    onValue(raidsRef, (snapshot) => {
+        raidCards = normalizeRaids(snapshot.val());
+        charUsage = buildCharUsage(raidCards);
         renderRaidCards();
     });
 
+    // ===== 建立副本 =====
     document.getElementById('createRaidForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const day = document.getElementById('raidDay').value;
@@ -745,9 +688,10 @@
             document.getElementById('raidName').value = '';
             document.getElementById('raidTime').value = '';
             document.getElementById('raidNote').value = '';
-        });
+        }).catch(err => alert(`❌ 建立失敗：${err.message || err}`));
     });
 
+    // ===== 編輯 Modal =====
     function renderEditOrderList() {
         const listEl = document.getElementById('editOrderList');
         if (!editingMembersDraft || editingMembersDraft.length === 0) {
@@ -762,9 +706,9 @@
             return `
                 <div class="edit-order-item">
                     <span class="slot-index" style="width: 34px; color: #93c5fd;">${partyLabel}#${idx + 1}</span>
-                    <span class="badge ${badgeClass}">${m.role}</span>
+                    <span class="badge ${badgeClass}">${escapeHtml(m.role)}</span>
                     <div class="edit-order-info">
-                        <span>${m.playerName} <span style="color:#93c5fd; font-weight:normal;">(${latest.job})</span></span>
+                        <span>${escapeHtml(m.playerName)} <span style="color:#93c5fd; font-weight:normal;">(${escapeHtml(latest.job)})</span></span>
                         <span class="badge badge-cp">${latest.cp} CP</span>
                     </div>
                     <div class="order-btn-group">
@@ -792,7 +736,7 @@
         renderEditOrderList();
     };
 
-    window.openEditModal = function(raidId) {
+    function openEditModal(raidId) {
         const raid = raidCards.find(r => r.id === raidId);
         if (!raid) return;
 
@@ -802,20 +746,21 @@
         document.getElementById('editRaidTime').value = raid.time;
         document.getElementById('editRaidNote').value = raid.note || '';
 
-        const rawMembers = Array.isArray(raid.members) ? [...raid.members] : [];
+        const rawMembers = [...raid.members];
         editingMembersDraft = raid.customOrder ? rawMembers : sortMembersFixedDS(rawMembers);
         document.getElementById('editRaidForm').dataset.orderMode = raid.customOrder ? 'custom' : 'fixed';
         renderEditOrderList();
 
         document.getElementById('editModalOverlay').style.display = 'flex';
-    };
+    }
 
     window.closeEditModal = function() {
         document.getElementById('editModalOverlay').style.display = 'none';
         editingMembersDraft = [];
     };
 
-    document.getElementById('editRaidForm').addEventListener('submit', (e) => {
+    // #6：以 transaction 儲存，Modal 開著期間別人加入 / 移除的成員不會被覆蓋
+    document.getElementById('editRaidForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const raidId = document.getElementById('editRaidId').value;
         const day = document.getElementById('editRaidDay').value;
@@ -823,256 +768,239 @@
         const time = document.getElementById('editRaidTime').value.trim();
         const note = document.getElementById('editRaidNote').value.trim();
         const isCustomOrder = document.getElementById('editRaidForm').dataset.orderMode === 'custom';
+        const draftOrder = editingMembersDraft.map(memberKey);
 
-        const oldRaid = raidCards.find(r => r.id === raidId);
-        const oldKey = oldRaid ? getRaidKey(oldRaid.name) : '';
-        const newKey = getRaidKey(name);
-
-        const updates = {};
-        updates[groupPath(`raids/${raidId}/day`)] = day;
-        updates[groupPath(`raids/${raidId}/name`)] = name;
-        updates[groupPath(`raids/${raidId}/time`)] = time;
-        updates[groupPath(`raids/${raidId}/note`)] = note;
-        updates[groupPath(`raids/${raidId}/customOrder`)] = isCustomOrder;
-        updates[groupPath(`raids/${raidId}/members`)] = editingMembersDraft;
-
-        if (oldRaid && oldKey !== newKey && Array.isArray(oldRaid.members)) {
-            oldRaid.members.forEach(m => {
-                const p = playersData.find(x => x.name === m.playerName);
-                if (p && Array.isArray(p.characters)) {
-                    const updatedChars = p.characters.map(c => {
-                        if (c.id !== m.charId) return c;
-                        const nextUsedRaids = getCharUsedRaids(c).map(rKey =>
-                            getRaidKey(rKey) === oldKey ? newKey : rKey
-                        );
-                        return {
-                            ...c,
-                            usedRaids: nextUsedRaids,
-                            used: nextUsedRaids.length >= MAX_RAIDS_PER_CHAR
-                        };
-                    });
-                    updates[groupPath(`players/${p.name}/characters`)] = updatedChars;
+        let errorMsg = '';
+        try {
+            const result = await runTransaction(raidsRef, raids => {
+                errorMsg = '';
+                const raid = raids?.[raidId];
+                if (!raid) {
+                    errorMsg = '此副本小卡已不存在（可能已被其他人刪除）。';
+                    return;
                 }
-            });
-        }
 
-        update(ref(db), updates).then(() => {
+                // 以「最新」成員為準套用草稿順序：草稿裡已被移除的略過，期間新加入的接在最後
+                const current = toArray(raid.members);
+                const byKey = new Map(current.map(m => [memberKey(m), m]));
+                let ordered = draftOrder.filter(k => byKey.has(k)).map(k => byKey.get(k));
+                current.forEach(m => {
+                    if (!draftOrder.includes(memberKey(m))) ordered.push(m);
+                });
+                if (!isCustomOrder) ordered = sortMembersFixedDS(ordered);
+
+                // 改名後檢查：同一角色不可重複打同類副本
+                const newKey = getRaidKey(name);
+                if (newKey !== getRaidKey(raid.name)) {
+                    const others = Object.entries(raids).filter(([id, r]) => id !== raidId && r && getRaidKey(r.name) === newKey);
+                    const clash = ordered.find(m => others.some(([, r]) =>
+                        toArray(r.members).some(x => x.playerName === m.playerName && x.charId === m.charId)));
+                    if (clash) {
+                        errorMsg = `無法改名為【${name}】：${clash.playerName}（${clash.job}）本週已排過【${newKey}】。`;
+                        return;
+                    }
+                }
+
+                Object.assign(raid, { day, name, time, note, customOrder: isCustomOrder, members: ordered });
+                return raids;
+            });
+
+            if (!result.committed) {
+                if (errorMsg) alert(errorMsg);
+                return;
+            }
             closeEditModal();
-        });
+        } catch (err) {
+            console.error(err);
+            alert(`❌ 儲存失敗：${err.message || err}`);
+        }
     });
 
-    window.clearAllRaidCards = function() {
+    // ===== 刪除 / 清除 =====
+    // #5：場次由 raids 推算，刪卡即釋出，不需要再回寫玩家資料
+    window.clearAllRaidCards = async function() {
         if (raidCards.length === 0) {
             alert("目前沒有任何副本卡片可清除！");
             return;
         }
-
         if (!confirm(`⚠️ 警告：確定要清除【${currentGroupLabel}】的所有副本卡片嗎？\n清空後本團所有角色將會恢復為可出團狀態！`)) return;
 
-        const updates = {};
-        playersData.forEach(p => {
-            if (p.characters) {
-                const resetChars = p.characters.map(c => ({ ...c, usedRaids: [], used: false }));
-                updates[groupPath(`players/${p.name}/characters`)] = resetChars;
-                updates[groupPath(`players/${p.name}/remD`)] = resetChars.filter(c => c.role === 'D').length;
-                updates[groupPath(`players/${p.name}/remS`)] = resetChars.filter(c => c.role === 'S').length;
-            }
-        });
-
-        update(ref(db), updates).then(() => {
-            remove(ref(db, groupPath('raids')));
-        });
-    };
-
-    window.deleteRaidCard = function(raidId) {
-        if (!confirm("確定要刪除此副本小卡嗎？已選玩家的角色將會自動釋出該場次。")) return;
-
-        const raid = raidCards.find(r => r.id === raidId);
-        if (raid && raid.members) {
-            const updates = {};
-            const targetRaidKey = getRaidKey(raid.name);
-            raid.members.forEach(m => {
-                const p = playersData.find(x => x.name === m.playerName);
-                if (p && p.characters) {
-                    const updatedChars = p.characters.map(c => {
-                        if (c.id !== m.charId) return c;
-                        const nextUsedRaids = getCharUsedRaids(c).filter(rKey => getRaidKey(rKey) !== targetRaidKey);
-                        return {
-                            ...c,
-                            usedRaids: nextUsedRaids,
-                            used: nextUsedRaids.length >= MAX_RAIDS_PER_CHAR
-                        };
-                    });
-                    updates[groupPath(`players/${p.name}/characters`)] = updatedChars;
-                    updates[groupPath(`players/${p.name}/remD`)] = updatedChars.filter(c => c.role === 'D' && getCharUsedRaids(c).length < MAX_RAIDS_PER_CHAR).length;
-                    updates[groupPath(`players/${p.name}/remS`)] = updatedChars.filter(c => c.role === 'S' && getCharUsedRaids(c).length < MAX_RAIDS_PER_CHAR).length;
-                }
-            });
-            update(ref(db), updates);
+        try {
+            await remove(raidsRef);
+        } catch (err) {
+            alert(`❌ 清除失敗：${err.message || err}`);
         }
-        remove(ref(db, groupPath('raids/' + raidId)));
     };
 
-    window.setCardRoleFilter = function(raidId, role) {
-        if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
-        cardFilterState[raidId].role = role;
+    async function deleteRaidCard(raidId) {
+        if (!confirm("確定要刪除此副本小卡嗎？已選玩家的角色將會自動釋出該場次。")) return;
+        try {
+            await remove(ref(db, groupPath(`raids/${raidId}`)));
+        } catch (err) {
+            alert(`❌ 刪除失敗：${err.message || err}`);
+        }
+    }
+
+    // ===== 加入 / 移除成員（#6：transaction，驗證用的是伺服器最新資料） =====
+    async function addCharToRaid(raidId, playerName, charId) {
+        const player = playersData.find(p => p.name === playerName);
+        const targetChar = toArray(player?.characters).find(c => c.id === charId);
+        if (!player || !targetChar) {
+            alert('找不到該玩家或角色，資料可能剛被修改，請再試一次。');
+            return;
+        }
+
+        let errorMsg = '';
+        try {
+            const result = await runTransaction(raidsRef, raids => {
+                errorMsg = '';
+                const raid = raids?.[raidId];
+                if (!raid) {
+                    errorMsg = '此副本小卡已不存在（可能已被其他人刪除）。';
+                    return;
+                }
+
+                const members = toArray(raid.members);
+                if (members.length >= MAX_RAID_MEMBERS) {
+                    errorMsg = `團隊人數已滿 ${MAX_RAID_MEMBERS} 人！`;
+                    return;
+                }
+                if (members.some(m => m.playerName === playerName)) {
+                    errorMsg = `${playerName} 已經有角色在這個副本團隊中了！`;
+                    return;
+                }
+
+                const used = getCharUsage(buildCharUsage(raids), playerName, charId);
+                if (used.length >= MAX_RAIDS_PER_CHAR) {
+                    errorMsg = `該角色本週已排滿 ${MAX_RAIDS_PER_CHAR} 場副本！`;
+                    return;
+                }
+
+                const targetKey = getRaidKey(raid.name);
+                if (used.some(u => u.key === targetKey)) {
+                    errorMsg = `該角色（${targetChar.job}）本週已經排過【${targetKey}】，同一隻角色無法重複打相同副本！`;
+                    return;
+                }
+
+                const conflict = Object.entries(raids).find(([id, r]) =>
+                    id !== raidId && r &&
+                    r.day === raid.day &&
+                    sameTime(r.time, raid.time) &&
+                    toArray(r.members).some(m => m.playerName === playerName));
+                if (conflict) {
+                    const r = conflict[1];
+                    errorMsg = `⚠️ 時間衝突！\n玩家 [${playerName}] 已在 週${r.day} ${r.time} 參加了團體【${r.name}】！`;
+                    return;
+                }
+
+                members.push({
+                    playerName,
+                    charId: targetChar.id,
+                    role: targetChar.role,
+                    job: targetChar.job,
+                    cp: Number(targetChar.cp) || 0
+                });
+                // 若未手動自訂順序，新加入成員自動套用固定排序（D 在前、S 在後）
+                raid.members = raid.customOrder ? members : sortMembersFixedDS(members);
+                return raids;
+            });
+
+            if (!result.committed) {
+                if (errorMsg) alert(errorMsg);
+                return;
+            }
+            getFilterState(raidId).selectedPlayer = '';
+            renderRaidCards();
+        } catch (err) {
+            console.error(err);
+            alert(`❌ 加入失敗：${err.message || err}`);
+        }
+    }
+
+    async function removeMember(raidId, playerName, charId) {
+        try {
+            await runTransaction(ref(db, groupPath(`raids/${raidId}`)), raid => {
+                if (!raid) return;
+                const members = toArray(raid.members)
+                    .filter(m => !(m.playerName === playerName && m.charId === charId));
+                raid.members = raid.customOrder ? members : sortMembersFixedDS(members);
+                return raid;
+            });
+        } catch (err) {
+            console.error(err);
+            alert(`❌ 移除失敗：${err.message || err}`);
+        }
+    }
+
+    // ===== #2：事件委派（取代 inline onclick 帶使用者資料） =====
+    const raidContainer = document.getElementById('raidCardsContainer');
+
+    raidContainer.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-action]');
+        if (!el || !raidContainer.contains(el)) return;
+        const { action, raidId, player, charId, role } = el.dataset;
+
+        switch (action) {
+            case 'edit-raid': openEditModal(raidId); break;
+            case 'delete-raid': deleteRaidCard(raidId); break;
+            case 'remove-member': removeMember(raidId, player, charId); break;
+            case 'filter-role': getFilterState(raidId).role = role; renderRaidCards(); break;
+            case 'add-char': addCharToRaid(raidId, player, charId); break;
+        }
+    });
+
+    raidContainer.addEventListener('change', (e) => {
+        const el = e.target.closest('select[data-action="select-player"]');
+        if (!el) return;
+        getFilterState(el.dataset.raidId).selectedPlayer = el.value;
         renderRaidCards();
-    };
+    });
 
-    window.setCardSearch = function(raidId, keyword) {
-        if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
-        cardFilterState[raidId].search = keyword;
+    function handleSearchInput(el) {
+        const raidId = el.dataset.raidId;
+        const keyword = el.value;
+        getFilterState(raidId).search = keyword;
         renderRaidCards();
         const input = document.getElementById(`search_player_${raidId}`);
         if (input) {
             input.focus();
             input.setSelectionRange(keyword.length, keyword.length);
         }
-    };
+    }
 
-    window.onSelectPlayer = function(raidId, playerName) {
-        if (!cardFilterState[raidId]) cardFilterState[raidId] = { role: 'ALL', selectedPlayer: '', search: '' };
-        cardFilterState[raidId].selectedPlayer = playerName;
-        renderRaidCards();
-    };
+    // 注音 / 拼音組字中不重繪，組字完成再搜尋
+    raidContainer.addEventListener('input', (e) => {
+        const el = e.target.closest('input[data-action="search"]');
+        if (!el || e.isComposing) return;
+        handleSearchInput(el);
+    });
+    raidContainer.addEventListener('compositionend', (e) => {
+        const el = e.target.closest('input[data-action="search"]');
+        if (el) handleSearchInput(el);
+    });
 
-    window.addSpecificCharToRaid = function(raidId, playerName, charId) {
-        const player = playersData.find(p => p.name === playerName);
-        const raid = raidCards.find(r => r.id === raidId);
-
-        if (!player || !raid || !player.characters) return;
-
-        const targetChar = player.characters.find(c => c.id === charId);
-        if (!targetChar) return;
-
-        const currentUsedRaids = getCharUsedRaids(targetChar);
-        const targetRaidKey = getRaidKey(raid.name);
-
-        if (currentUsedRaids.length >= MAX_RAIDS_PER_CHAR) {
-            alert(`該角色本週已排滿 ${MAX_RAIDS_PER_CHAR} 場副本！`);
-            return;
-        }
-
-        if (currentUsedRaids.some(k => getRaidKey(k) === targetRaidKey)) {
-            alert(`該角色（${targetChar.job}）本週已經排過【${targetRaidKey}】，同一隻角色無法重複打相同副本！`);
-            return;
-        }
-
-        let members = raid.members ? [...raid.members] : [];
-
-        if (members.length >= 8) {
-            alert("團隊人數已滿 8 人！");
-            return;
-        }
-
-        if (members.some(m => m.playerName === playerName)) {
-            alert(`${playerName} 已經有角色在這個副本團隊中了！`);
-            return;
-        }
-
-        const conflictRaid = raidCards.find(r => 
-            r.id !== raidId && 
-            r.day === raid.day && 
-            r.time.trim() === raid.time.trim() &&
-            r.members && 
-            r.members.some(m => m.playerName === playerName)
-        );
-
-        if (conflictRaid) {
-            alert(`⚠️ 時間衝突！\n玩家 [${playerName}] 已在 週${conflictRaid.day} ${conflictRaid.time} 參加了團體【${conflictRaid.name}】！`);
-            return;
-        }
-
-        const nextUsedRaids = [...currentUsedRaids, targetRaidKey];
-        const updatedChars = player.characters.map(c => 
-            c.id === charId ? {
-                ...c,
-                usedRaids: nextUsedRaids,
-                used: nextUsedRaids.length >= MAX_RAIDS_PER_CHAR
-            } : c
-        );
-        const updates = {};
-        updates[groupPath(`players/${player.name}/characters`)] = updatedChars;
-        updates[groupPath(`players/${player.name}/remD`)] = updatedChars.filter(c => c.role === 'D' && getCharUsedRaids(c).length < MAX_RAIDS_PER_CHAR).length;
-        updates[groupPath(`players/${player.name}/remS`)] = updatedChars.filter(c => c.role === 'S' && getCharUsedRaids(c).length < MAX_RAIDS_PER_CHAR).length;
-        update(ref(db), updates);
-
-        members.push({
-            playerName: player.name,
-            charId: targetChar.id,
-            role: targetChar.role,
-            job: targetChar.job,
-            cp: targetChar.cp
-        });
-
-        // 若未手動自訂順序，新加入成員自動套用固定排序（D 在前、S 在後）
-        if (!raid.customOrder) {
-            members = sortMembersFixedDS(members);
-        }
-
-        if (cardFilterState[raidId]) {
-            cardFilterState[raidId].selectedPlayer = '';
-        }
-
-        update(ref(db, groupPath(`raids/${raidId}`)), { members });
-    };
-
-    window.removePlayerFromRaid = function(raidId, memberCharId) {
-        const raid = raidCards.find(r => r.id === raidId);
-        if (!raid || !raid.members) return;
-
-        const displayMembers = raid.customOrder ? [...raid.members] : sortMembersFixedDS(raid.members);
-        const removedMember = displayMembers.find(m => m.charId === memberCharId);
-        if (!removedMember) return;
-
-        const player = playersData.find(p => p.name === removedMember.playerName);
-        const targetRaidKey = getRaidKey(raid.name);
-
-        if (player && player.characters) {
-            const updatedChars = player.characters.map(c => {
-                if (c.id !== removedMember.charId) return c;
-                const nextUsedRaids = getCharUsedRaids(c).filter(rKey => getRaidKey(rKey) !== targetRaidKey);
-                return {
-                    ...c,
-                    usedRaids: nextUsedRaids,
-                    used: nextUsedRaids.length >= MAX_RAIDS_PER_CHAR
-                };
-            });
-            const updates = {};
-            updates[groupPath(`players/${player.name}/characters`)] = updatedChars;
-            updates[groupPath(`players/${player.name}/remD`)] = updatedChars.filter(c => c.role === 'D' && getCharUsedRaids(c).length < MAX_RAIDS_PER_CHAR).length;
-            updates[groupPath(`players/${player.name}/remS`)] = updatedChars.filter(c => c.role === 'S' && getCharUsedRaids(c).length < MAX_RAIDS_PER_CHAR).length;
-            update(ref(db), updates);
-        }
-
-        const members = displayMembers.filter(m => m.charId !== memberCharId);
-        update(ref(db, groupPath(`raids/${raidId}`)), { members });
-    };
-
+    // ===== 繪製副本卡 =====
     function renderRaidCards() {
-        const container = document.getElementById('raidCardsContainer');
+        const container = raidContainer;
         if (raidCards.length === 0) {
-            container.innerHTML = `<p style="color: var(--text-sub); grid-column: 1/-1; text-align: center;">目前【${currentGroupLabel}】雲端尚未建立任何副本小卡。</p>`;
+            container.innerHTML = `<p style="color: var(--text-sub); grid-column: 1/-1; text-align: center;">目前【${escapeHtml(currentGroupLabel)}】雲端尚未建立任何副本小卡。</p>`;
             return;
         }
 
         let html = '';
 
         raidCards.forEach(raid => {
-            const state = cardFilterState[raid.id] || { role: 'ALL', selectedPlayer: '', search: '' };
-            const rawMembers = raid.members || [];
-            const members = raid.customOrder ? rawMembers : sortMembersFixedDS(rawMembers);
+            const rid = escapeHtml(raid.id);
+            const state = getFilterState(raid.id);
+            const members = raid.customOrder ? raid.members : sortMembersFixedDS(raid.members);
             const countD = members.filter(m => m.role === 'D').length;
             const countS = members.filter(m => m.role === 'S').length;
             const totalCount = members.length;
 
-            const enrichedMembers = members.map(m => ({
-                ...m,
-                ...getLatestMemberInfo(m)
-            }));
+            const enrichedMembers = members.map(m => ({ ...m, ...getLatestMemberInfo(m) }));
 
-            const avgCP = totalCount > 0 
-                ? Math.round(enrichedMembers.reduce((sum, m) => sum + (m.cp || 0), 0) / totalCount) 
+            const avgCP = totalCount > 0
+                ? Math.round(enrichedMembers.reduce((sum, m) => sum + (m.cp || 0), 0) / totalCount)
                 : 0;
 
             const eligiblePlayers = playersData.filter(p => {
@@ -1080,7 +1008,7 @@
                 if (members.some(m => m.playerName === p.name)) return false;
                 if (state.search && !p.name.toLowerCase().includes(state.search.toLowerCase())) return false;
 
-                const availChars = (p.characters || []).filter(c => isCharAvailableForRaid(c, raid.name));
+                const availChars = toArray(p.characters).filter(c => isCharAvailableForRaid(p.name, c, raid.name));
                 if (state.role === 'D') return availChars.some(c => c.role === 'D');
                 if (state.role === 'S') return availChars.some(c => c.role === 'S');
                 return availChars.length > 0;
@@ -1092,19 +1020,19 @@
                 <div class="raid-card">
                     <div class="raid-card-header">
                         <div>
-                            <div class="raid-title">[週${raid.day}] ${raid.name}</div>
-                            <div class="raid-meta">🕒 時間：${raid.time}</div>
+                            <div class="raid-title">[週${escapeHtml(raid.day)}] ${escapeHtml(raid.name)}</div>
+                            <div class="raid-meta">🕒 時間：${escapeHtml(raid.time)}</div>
                         </div>
                         <div style="display:flex; gap: 4px;">
-                            <button class="btn btn-warning btn-sm" onclick="openEditModal('${raid.id}')">編輯</button>
-                            <button class="btn btn-danger btn-sm" onclick="deleteRaidCard('${raid.id}')">刪除</button>
+                            <button class="btn btn-warning btn-sm" data-action="edit-raid" data-raid-id="${rid}">編輯</button>
+                            <button class="btn btn-danger btn-sm" data-action="delete-raid" data-raid-id="${rid}">刪除</button>
                         </div>
                     </div>
 
-                    ${raid.note ? `<div class="raid-note">📌 備註：${raid.note}</div>` : ''}
+                    ${raid.note ? `<div class="raid-note">📌 備註：${escapeHtml(raid.note)}</div>` : ''}
 
                     <div class="raid-stats">
-                        <span>成員 (${totalCount}/8):</span>
+                        <span>成員 (${totalCount}/${MAX_RAID_MEMBERS}):</span>
                         <span class="badge badge-d">${countD} D</span>
                         <span class="badge badge-s">${countS} S</span>
                         ${totalCount > 0 ? `<span class="badge badge-cp">均戰 ${avgCP}</span>` : ''}
@@ -1121,12 +1049,12 @@
                     html += `
                         <div class="slot-item">
                             <span class="slot-index">${idx + 1}</span>
-                            <span class="badge ${badgeClass}">${m.role}</span>
+                            <span class="badge ${badgeClass}">${escapeHtml(m.role)}</span>
                             <div class="name">
-                                <span>${m.playerName} <span style="color:#93c5fd; font-weight:normal;">(${m.job || ''})</span></span>
+                                <span>${escapeHtml(m.playerName)} <span style="color:#93c5fd; font-weight:normal;">(${escapeHtml(m.job || '')})</span></span>
                                 <span class="badge badge-cp">${m.cp || 0} CP</span>
                             </div>
-                            <button class="btn btn-danger btn-sm" onclick="removePlayerFromRaid('${raid.id}', '${m.charId}')" style="padding: 2px 6px;">✕</button>
+                            <button class="btn btn-danger btn-sm" data-action="remove-member" data-raid-id="${rid}" data-player="${escapeHtml(m.playerName)}" data-char-id="${escapeHtml(m.charId)}" style="padding: 2px 6px;">✕</button>
                         </div>
                     `;
                 });
@@ -1137,27 +1065,27 @@
 
                     <div class="add-player-box">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:0.8rem; font-weight:bold; color:#93c5fd;">➕ 加入成員 (週${raid.day}可打: ${eligiblePlayers.length}人)</span>
+                            <span style="font-size:0.8rem; font-weight:bold; color:#93c5fd;">➕ 加入成員 (週${escapeHtml(raid.day)}可打: ${eligiblePlayers.length}人)</span>
                         </div>
 
                         <div class="filter-tabs">
-                            <button type="button" class="filter-tab ${state.role === 'ALL' ? 'active' : ''}" onclick="setCardRoleFilter('${raid.id}', 'ALL')">全部</button>
-                            <button type="button" class="filter-tab ${state.role === 'D' ? 'active-d' : ''}" onclick="setCardRoleFilter('${raid.id}', 'D')">只看輸出 (D)</button>
-                            <button type="button" class="filter-tab ${state.role === 'S' ? 'active-s' : ''}" onclick="setCardRoleFilter('${raid.id}', 'S')">只看輔助 (S)</button>
+                            <button type="button" class="filter-tab ${state.role === 'ALL' ? 'active' : ''}" data-action="filter-role" data-raid-id="${rid}" data-role="ALL">全部</button>
+                            <button type="button" class="filter-tab ${state.role === 'D' ? 'active-d' : ''}" data-action="filter-role" data-raid-id="${rid}" data-role="D">只看輸出 (D)</button>
+                            <button type="button" class="filter-tab ${state.role === 'S' ? 'active-s' : ''}" data-action="filter-role" data-raid-id="${rid}" data-role="S">只看輔助 (S)</button>
                         </div>
 
                         <div class="player-select-row">
-                            <input type="text" id="search_player_${raid.id}" placeholder="🔍 搜玩家..." value="${state.search}" oninput="setCardSearch('${raid.id}', this.value)" style="width: 105px; padding: 6px 8px; font-size: 0.82rem;">
-                            <select onchange="onSelectPlayer('${raid.id}', this.value)" style="flex: 1; padding: 6px 8px; font-size: 0.85rem;">
+                            <input type="text" id="search_player_${rid}" data-action="search" data-raid-id="${rid}" placeholder="🔍 搜玩家..." value="${escapeHtml(state.search)}" style="width: 105px; padding: 6px 8px; font-size: 0.82rem;">
+                            <select data-action="select-player" data-raid-id="${rid}" style="flex: 1; padding: 6px 8px; font-size: 0.85rem;">
                                 <option value="">-- 請先選擇玩家 (${eligiblePlayers.length}位) --</option>
             `;
 
             eligiblePlayers.forEach(p => {
-                const avail = (p.characters || []).filter(c => isCharAvailableForRaid(c, raid.name));
+                const avail = toArray(p.characters).filter(c => isCharAvailableForRaid(p.name, c, raid.name));
                 const remD = avail.filter(c => c.role === 'D').length;
                 const remS = avail.filter(c => c.role === 'S').length;
                 const selectedAttr = currentSelectedPlayerObj && currentSelectedPlayerObj.name === p.name ? 'selected' : '';
-                html += `<option value="${p.name}" ${selectedAttr}>${p.name} (${p.schedule[raid.day]}) [剩${remD}D/${remS}S]</option>`;
+                html += `<option value="${escapeHtml(p.name)}" ${selectedAttr}>${escapeHtml(p.name)} (${escapeHtml(p.schedule[raid.day])}) [剩${remD}D/${remS}S]</option>`;
             });
 
             html += `
@@ -1166,13 +1094,14 @@
             `;
 
             if (currentSelectedPlayerObj) {
-                const availableChars = (currentSelectedPlayerObj.characters || [])
-                    .filter(c => isCharAvailableForRaid(c, raid.name) && (state.role === 'ALL' || c.role === state.role))
+                const pName = currentSelectedPlayerObj.name;
+                const availableChars = toArray(currentSelectedPlayerObj.characters)
+                    .filter(c => isCharAvailableForRaid(pName, c, raid.name) && (state.role === 'ALL' || c.role === state.role))
                     .sort((a, b) => (b.cp || 0) - (a.cp || 0));
 
                 html += `
                     <div style="font-size:0.75rem; color:var(--text-sub); margin-top:2px;">
-                        點擊【${currentSelectedPlayerObj.name}】的角色直接入團：
+                        點擊【${escapeHtml(pName)}】的角色直接入團：
                     </div>
                     <div class="char-picker-grid">
                 `;
@@ -1180,15 +1109,14 @@
                 availableChars.forEach(c => {
                     const roleClass = c.role === 'D' ? 'role-d' : 'role-s';
                     const badgeClass = c.role === 'D' ? 'badge-d' : 'badge-s';
-                    const usedRaids = getCharUsedRaids(c);
-                    const remSlots = MAX_RAIDS_PER_CHAR - usedRaids.length;
+                    const remSlots = MAX_RAIDS_PER_CHAR - getUsedRaids(pName, c).length;
                     html += `
-                        <button type="button" class="char-pick-btn ${roleClass}" onclick="addSpecificCharToRaid('${raid.id}', '${currentSelectedPlayerObj.name}', '${c.id}')">
+                        <button type="button" class="char-pick-btn ${roleClass}" data-action="add-char" data-raid-id="${rid}" data-player="${escapeHtml(pName)}" data-char-id="${escapeHtml(c.id)}">
                             <div class="char-pick-top">
-                                <span>${c.job}</span>
-                                <span class="badge ${badgeClass}">${c.role}</span>
+                                <span>${escapeHtml(c.job)}</span>
+                                <span class="badge ${badgeClass}">${escapeHtml(c.role)}</span>
                             </div>
-                            <div class="char-pick-cp">⚔️ ${c.cp} CP</div>
+                            <div class="char-pick-cp">⚔️ ${escapeHtml(c.cp)} CP</div>
                             <div class="char-pick-sub">剩 ${remSlots}/${MAX_RAIDS_PER_CHAR} 場</div>
                         </button>
                     `;

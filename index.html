@@ -298,7 +298,7 @@
             <div class="form-row">
                 <div class="form-group">
                     <label for="playerName">玩家名稱 / Discord ID</label>
-                    <input type="text" id="playerName" placeholder="例如：Rnini是給" required>
+                    <input type="text" id="playerName" placeholder="例如：Rnini是給" maxlength="40" required>
                 </div>
                 <div class="form-group" style="max-width: 140px;">
                     <label for="dCount">總輸出角色 (D)</label>
@@ -356,77 +356,45 @@
     </footer>
 </div>
 
-<!-- Firebase SDK (Modular ESM) -->
+<!-- Firebase SDK (Modular ESM) + 共用模組 -->
 <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getDatabase, ref, set, onValue, remove, update, get, push } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import { ref, set, onValue, remove, push } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+    import {
+        db, MAX_RAIDS_PER_CHAR, DAYS, currentGroupLabel, groupPath, rewriteGroupLinks,
+        escapeHtml, encodeKey, toArray, normalizeRaids, buildCharUsage, getCharUsage,
+        removePlayerFromAllRaids, clearAllRaidMembers
+    } from './js/common.js';
 
-    const firebaseConfig = {
-        apiKey: "AIzaSyA3ja4Ze-6N6ZWq8jjfCmTxGKt1jPh6l14",
-        authDomain: "bossschedule-da67c.firebaseapp.com",
-        databaseURL: "https://bossschedule-da67c-default-rtdb.asia-southeast1.firebasedatabase.app",
-        projectId: "bossschedule-da67c",
-        storageBucket: "bossschedule-da67c.firebasestorage.app",
-        messagingSenderId: "708815810822",
-        appId: "1:708815810822:web:68ca6c64639b2bdfd1ae87",
-        measurementId: "G-7VN2HSCE39"
-    };
+    document.title = `[${currentGroupLabel}] 失落的方舟 副本排團系統`;
+    document.getElementById('pageMainTitle').innerText = `失落的方舟 副本排團系統（${currentGroupLabel}）`;
+    rewriteGroupLinks();
 
-    const app = initializeApp(firebaseConfig);
-    const db = getDatabase(app);
-
-    // ===== 團體分流核心設定（純網址參數分流） =====
-    const VALID_GROUPS = ['team1', 'team2', 'team3', 'team4'];
-    const GROUP_LABELS = {
-        team1: 'team1',
-        team2: 'team2',
-        team3: 'team3',
-        team4: 'team4'
-    };
-
-    function getCurrentGroup() {
-        const params = new URLSearchParams(window.location.search);
-        const fromUrl = (params.get('group') || '').toLowerCase();
-        return VALID_GROUPS.includes(fromUrl) ? fromUrl : 'team1';
-    }
-
-    const currentGroup = getCurrentGroup();
-    const currentGroupLabel = GROUP_LABELS[currentGroup] || currentGroup;
-
-    function groupPath(subPath = '') {
-        const clean = subPath.replace(/^\/+/, '');
-        return clean ? `groups/${currentGroup}/${clean}` : `groups/${currentGroup}`;
-    }
-
-    function initGroupUI() {
-        document.title = `[${currentGroupLabel}] 失落的方舟 副本排團系統`;
-        document.getElementById('pageMainTitle').innerText = `失落的方舟 副本排團系統（${currentGroupLabel}）`;
-
-        document.querySelectorAll('a[href]').forEach(a => {
-            const href = a.getAttribute('href');
-            if (!href || href.startsWith('http') || href.startsWith('#') || href.startsWith('javascript:')) return;
-            const [pathPart] = href.split('?');
-            if (pathPart === 'index.html' || pathPart === 'pageB.html') {
-                a.setAttribute('href', `${pathPart}?group=${currentGroup}`);
-            }
-        });
-    }
-    initGroupUI();
-    // =============================================
-
-    const MAX_RAIDS_PER_CHAR = 3;
+    const MAX_NAME_LENGTH = 40;
     const playersRef = ref(db, groupPath('players'));
-    const daysArr = ["四", "五", "六", "日", "一", "二", "三"];
-    let globalPlayers = [];
+    const raidsRef = ref(db, groupPath('raids'));
+    const daysArr = DAYS;
 
-    // 取得角色已參加的副本名稱清單（相容舊版 used: true）
-    function getCharUsedRaids(c) {
-        if (Array.isArray(c.usedRaids)) return c.usedRaids;
-        return c.used ? ['已排團'] : [];
+    let globalPlayers = [];      // 每筆附帶 _key（實際的 DB key，相容舊資料）
+    let charUsage = new Map();   // 由 raids 推算的角色已排場次（唯一資料來源）
+
+    function getChars(p) {
+        return toArray(p?.characters);
     }
 
-    function isCharAvailable(c) {
-        return getCharUsedRaids(c).length < MAX_RAIDS_PER_CHAR;
+    function getUsedRaids(p, c) {
+        return getCharUsage(charUsage, p.name, c.id);
+    }
+
+    function isCharAvailable(p, c) {
+        return getUsedRaids(p, c).length < MAX_RAIDS_PER_CHAR;
+    }
+
+    function getRemaining(p) {
+        const chars = getChars(p);
+        return {
+            remD: chars.filter(c => c.role === 'D' && isCharAvailable(p, c)).length,
+            remS: chars.filter(c => c.role === 'S' && isCharAvailable(p, c)).length
+        };
     }
 
     window.generateCharacterInputs = function(prefillChars = null) {
@@ -441,59 +409,27 @@
             return;
         }
 
-        const currentD = [];
-        const currentS = [];
-        if (!prefillChars) {
-            container.querySelectorAll('.char-input-card[data-role="D"]').forEach(card => {
-                currentD.push({
-                    id: card.getAttribute('data-id') || '',
-                    used: card.getAttribute('data-used') === 'true',
-                    usedRaids: JSON.parse(card.getAttribute('data-used-raids') || '[]'),
-                    job: card.querySelector('.char-job').value,
-                    cp: card.querySelector('.char-cp').value
-                });
-            });
-            container.querySelectorAll('.char-input-card[data-role="S"]').forEach(card => {
-                currentS.push({
-                    id: card.getAttribute('data-id') || '',
-                    used: card.getAttribute('data-used') === 'true',
-                    usedRaids: JSON.parse(card.getAttribute('data-used-raids') || '[]'),
-                    job: card.querySelector('.char-job').value,
-                    cp: card.querySelector('.char-cp').value
-                });
-            });
-        } else {
-            prefillChars.filter(c => c.role === 'D').forEach(c => currentD.push(c));
-            prefillChars.filter(c => c.role === 'S').forEach(c => currentS.push(c));
-        }
+        const readCards = role => Array.from(container.querySelectorAll(`.char-input-card[data-role="${role}"]`)).map(card => ({
+            id: card.getAttribute('data-id') || '',
+            job: card.querySelector('.char-job').value,
+            cp: card.querySelector('.char-cp').value
+        }));
+
+        const currentD = prefillChars ? prefillChars.filter(c => c.role === 'D') : readCards('D');
+        const currentS = prefillChars ? prefillChars.filter(c => c.role === 'S') : readCards('S');
+
+        const renderCard = (role, i, saved) => `
+            <div class="char-input-card" data-role="${role}" data-id="${escapeHtml(saved.id || '')}">
+                <span class="badge ${role === 'D' ? 'badge-d' : 'badge-s'}">${role}${i + 1}</span>
+                <input type="text" class="char-job" placeholder="職業 (例:${role === 'D' ? '武神' : '詩人'})" value="${escapeHtml(saved.job ?? '')}" required style="flex: 1.2;">
+                <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${escapeHtml(saved.cp ?? '')}" required style="flex: 1;">
+            </div>
+        `;
 
         section.style.display = 'block';
         let html = '';
-
-        for (let i = 0; i < dCount; i++) {
-            const saved = currentD[i] || { id: '', used: false, usedRaids: [], job: '', cp: '' };
-            const usedRaidsJson = JSON.stringify(getCharUsedRaids(saved)).replace(/"/g, '&quot;');
-            html += `
-                <div class="char-input-card" data-role="D" data-index="${i}" data-id="${saved.id || ''}" data-used="${Boolean(saved.used)}" data-used-raids="${usedRaidsJson}">
-                    <span class="badge badge-d">D${i + 1}</span>
-                    <input type="text" class="char-job" placeholder="職業 (例:武神)" value="${saved.job}" required style="flex: 1.2;">
-                    <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${saved.cp}" required style="flex: 1;">
-                </div>
-            `;
-        }
-
-        for (let i = 0; i < sCount; i++) {
-            const saved = currentS[i] || { id: '', used: false, usedRaids: [], job: '', cp: '' };
-            const usedRaidsJson = JSON.stringify(getCharUsedRaids(saved)).replace(/"/g, '&quot;');
-            html += `
-                <div class="char-input-card" data-role="S" data-index="${i}" data-id="${saved.id || ''}" data-used="${Boolean(saved.used)}" data-used-raids="${usedRaidsJson}">
-                    <span class="badge badge-s">S${i + 1}</span>
-                    <input type="text" class="char-job" placeholder="職業 (例:詩人)" value="${saved.job}" required style="flex: 1.2;">
-                    <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${saved.cp}" required style="flex: 1;">
-                </div>
-            `;
-        }
-
+        for (let i = 0; i < dCount; i++) html += renderCard('D', i, currentD[i] || {});
+        for (let i = 0; i < sCount; i++) html += renderCard('S', i, currentS[i] || {});
         container.innerHTML = html;
     };
 
@@ -555,17 +491,45 @@
         return false;
     }
 
+    async function pushNotification(playerName, raids, summary) {
+        const notifRef = push(ref(db, groupPath('notifications')));
+        await set(notifRef, {
+            id: notifRef.key,
+            playerName,
+            raids,
+            summary,
+            createdAt: new Date().toISOString(),
+            read: false
+        });
+    }
+
+    function resetForm() {
+        document.getElementById('signupForm').reset();
+        generateCharacterInputs();
+        renderDayInputs();
+        document.getElementById('formTitle').innerText = '填寫報名 / 修改時間與角色資訊';
+        document.getElementById('btnSubmit').innerText = '儲存 / 更新資料至雲端';
+    }
+
+    let isSubmitting = false;
+
     document.getElementById('signupForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (isSubmitting) return;
+
         const name = document.getElementById('playerName').value.trim();
         const dCount = parseInt(document.getElementById('dCount').value) || 0;
         const sCount = parseInt(document.getElementById('sCount').value) || 0;
         const note = document.getElementById('note').value.trim();
 
         if (!name) return;
+        if (name.length > MAX_NAME_LENGTH) {
+            alert(`玩家名稱請勿超過 ${MAX_NAME_LENGTH} 個字。`);
+            return;
+        }
 
         const existingPlayer = globalPlayers.find(p => p.name === name);
-        const oldChars = Array.isArray(existingPlayer?.characters) ? existingPlayer.characters : [];
+        const oldChars = getChars(existingPlayer);
 
         const draftChars = [];
         const usedOldIds = new Set();
@@ -583,21 +547,18 @@
             if (!matchedOld) {
                 matchedOld = oldChars.find(c => c.role === role && !usedOldIds.has(c.id));
             }
-
             if (matchedOld?.id) usedOldIds.add(matchedOld.id);
 
-            const prevUsedRaids = matchedOld ? getCharUsedRaids(matchedOld) : [];
+            // #5：只存角色本身資料，已排場次改由 raids 推算，不再寫 usedRaids / used
             draftChars.push({
                 id: matchedOld?.id || `${role}_${idx}_${Date.now()}`,
                 role,
                 job,
-                cp,
-                usedRaids: prevUsedRaids,
-                used: prevUsedRaids.length >= MAX_RAIDS_PER_CHAR
+                cp
             });
         });
 
-        let schedule = {};
+        const schedule = {};
         daysArr.forEach(day => {
             if (document.getElementById(`chk_${day}`).checked) {
                 const isAllDay = document.getElementById(`allday_${day}`).checked;
@@ -606,96 +567,56 @@
             }
         });
 
-        if (existingPlayer) {
-            const charChanged = hasCharacterStructureChanged(oldChars, draftChars);
-            const raidsSnap = await get(ref(db, groupPath('raids')));
-            const raidsData = raidsSnap.val() || {};
-            const updates = {};
-            let removedRaidNames = [];
+        isSubmitting = true;
+        const btnSubmit = document.getElementById('btnSubmit');
+        btnSubmit.disabled = true;
 
-            if (charChanged) {
-                Object.keys(raidsData).forEach(raidId => {
-                    const raid = raidsData[raidId];
-                    if (raid.members && Array.isArray(raid.members)) {
-                        if (raid.members.some(m => m.playerName === name)) {
-                            updates[groupPath(`raids/${raidId}/members`)] = raid.members.filter(m => m.playerName !== name);
-                            removedRaidNames.push(`[週${raid.day}] ${raid.name}`);
-                        }
+        try {
+            let message;
+
+            if (existingPlayer) {
+                if (hasCharacterStructureChanged(oldChars, draftChars)) {
+                    // 角色結構變動 → 以 transaction 從所有副本退出
+                    const removedRaidNames = await removePlayerFromAllRaids(name);
+                    if (removedRaidNames.length > 0) {
+                        await pushNotification(name, removedRaidNames,
+                            `${name} 修改了角色配置，已自動退出：${removedRaidNames.join('、')}`);
+                        message = `⚠️ 偵測到角色變動：已自動退出 ${removedRaidNames.length} 個副本團（${removedRaidNames.join('、')}），並已通知團長。`;
+                    } else {
+                        message = '✅ 角色配置與個人資訊已更新！';
                     }
-                });
-
-                draftChars.forEach(c => {
-                    c.usedRaids = [];
-                    c.used = false;
-                });
-
-                if (removedRaidNames.length > 0) {
-                    const notifRef = push(ref(db, groupPath('notifications')));
-                    updates[groupPath(`notifications/${notifRef.key}`)] = {
-                        id: notifRef.key,
-                        playerName: name,
-                        raids: removedRaidNames,
-                        summary: `${name} 修改了角色配置，已自動退出：${removedRaidNames.join('、')}`,
-                        createdAt: new Date().toISOString(),
-                        read: false
-                    };
-                    await update(ref(db), updates);
-                    alert(`⚠️ 偵測到角色變動：已自動退出 ${removedRaidNames.length} 個副本團（${removedRaidNames.join('、')}），並已通知團長。`);
                 } else {
-                    alert('✅ 角色配置與個人資訊已更新！');
+                    // 只改戰力：副本卡顯示時會讀最新戰力，不需要回寫 raids
+                    message = '✅ 戰力與資訊已更新（已排團成員保留，不會退團）！';
                 }
             } else {
-                Object.keys(raidsData).forEach(raidId => {
-                    const raid = raidsData[raidId];
-                    if (raid.members && Array.isArray(raid.members)) {
-                        let touched = false;
-                        const nextMembers = raid.members.map(m => {
-                            if (m.playerName === name) {
-                                const updatedChar = draftChars.find(c => c.id === m.charId) ||
-                                    draftChars.find(c => c.role === m.role && c.job === m.job);
-                                if (updatedChar && updatedChar.cp !== m.cp) {
-                                    touched = true;
-                                    return { ...m, cp: updatedChar.cp, job: updatedChar.job };
-                                }
-                            }
-                            return m;
-                        });
-                        if (touched) {
-                            updates[groupPath(`raids/${raidId}/members`)] = nextMembers;
-                        }
-                    }
-                });
-                if (Object.keys(updates).length > 0) {
-                    await update(ref(db), updates);
-                }
-                alert('✅ 戰力與資訊已更新（已排團成員保留，不會退團）！');
+                message = `🎉 [${currentGroupLabel}] 報名登記成功！`;
             }
-        } else {
-            alert(`🎉 [${currentGroupLabel}] 報名登記成功！`);
+
+            // #1：舊玩家沿用原本的 key；新玩家用編碼後的名稱當 key
+            const playerKey = existingPlayer?._key || encodeKey(name);
+            // #5：不再寫 remD / remS（由 raids 推算）
+            await set(ref(db, groupPath(`players/${playerKey}`)), {
+                name,
+                totalD: dCount,
+                totalS: sCount,
+                characters: draftChars,
+                schedule,
+                note
+            });
+
+            alert(message);
+            resetForm();
+        } catch (err) {
+            console.error(err);
+            alert(`❌ 儲存失敗：${err.message || err}`);
+        } finally {
+            isSubmitting = false;
+            btnSubmit.disabled = false;
         }
-
-        const remD = draftChars.filter(c => c.role === 'D' && isCharAvailable(c)).length;
-        const remS = draftChars.filter(c => c.role === 'S' && isCharAvailable(c)).length;
-
-        await set(ref(db, groupPath('players/' + name)), {
-            name,
-            totalD: dCount,
-            remD,
-            totalS: sCount,
-            remS,
-            characters: draftChars,
-            schedule,
-            note
-        });
-
-        document.getElementById('signupForm').reset();
-        generateCharacterInputs();
-        renderDayInputs();
-        document.getElementById('formTitle').innerText = '填寫報名 / 修改時間與角色資訊';
-        document.getElementById('btnSubmit').innerText = '儲存 / 更新資料至雲端';
     });
 
-    window.editPlayer = function(name) {
+    function editPlayer(name) {
         const player = globalPlayers.find(p => p.name === name);
         if (!player) return;
 
@@ -704,14 +625,13 @@
         document.getElementById('sCount').value = player.totalS || 0;
         document.getElementById('note').value = player.note || '';
 
-        generateCharacterInputs(player.characters || []);
+        generateCharacterInputs(getChars(player));
 
         renderDayInputs();
         if (player.schedule) {
             daysArr.forEach(day => {
                 if (player.schedule[day]) {
-                    const chk = document.getElementById(`chk_${day}`);
-                    chk.checked = true;
+                    document.getElementById(`chk_${day}`).checked = true;
                     toggleDay(day);
 
                     if (player.schedule[day] === "All Day") {
@@ -727,37 +647,77 @@
         document.getElementById('formTitle').innerText = `✏️ 正在修改【${player.name}】的資料`;
         document.getElementById('btnSubmit').innerText = '確認修改（僅改戰力不退團）';
         window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
+    }
 
-    onValue(playersRef, (snapshot) => {
-        const data = snapshot.val();
-        globalPlayers = data ? Object.values(data) : [];
-        renderBoard(globalPlayers);
-        renderPlayerList(globalPlayers);
+    // #4：刪除玩家時一併從所有副本卡移除
+    async function deletePlayer(name) {
+        const player = globalPlayers.find(p => p.name === name);
+        if (!player) return;
+        if (!confirm(`確定要刪除 [${currentGroupLabel}] 的 ${name} 嗎？\n已排入的副本卡也會一併移除此玩家。`)) return;
+
+        try {
+            const removedRaidNames = await removePlayerFromAllRaids(name);
+            await remove(ref(db, groupPath(`players/${player._key}`)));
+            if (removedRaidNames.length > 0) {
+                await pushNotification(name, removedRaidNames,
+                    `${name} 已被刪除，已自動退出：${removedRaidNames.join('、')}`);
+            }
+        } catch (err) {
+            console.error(err);
+            alert(`❌ 刪除失敗：${err.message || err}`);
+        }
+    }
+
+    // #2：用事件委派取代 inline onclick（避免名稱含引號時壞掉或被注入）
+    document.getElementById('playerList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const name = btn.dataset.name;
+        if (btn.dataset.action === 'edit') editPlayer(name);
+        else if (btn.dataset.action === 'delete') deletePlayer(name);
     });
 
-    window.deletePlayer = function(name) {
-        if (confirm(`確定要刪除 [${currentGroupLabel}] 的 ${name} 嗎？`)) {
-            remove(ref(db, groupPath('players/' + name)));
+    // #4：清空玩家資料時，副本卡內的成員也一併清空
+    document.getElementById('btnClearData').addEventListener('click', async () => {
+        if (!confirm(`⚠️ 確定要清空【${currentGroupLabel}】雲端所有玩家資料嗎？\n副本卡內的成員也會一併清空（卡片保留，不會影響其他分流）。`)) return;
+        try {
+            await clearAllRaidMembers();
+            await remove(playersRef);
+            resetForm();
+        } catch (err) {
+            console.error(err);
+            alert(`❌ 清空失敗：${err.message || err}`);
         }
-    };
+    });
 
-    document.getElementById('btnClearData').addEventListener('click', () => {
-        if (confirm(`⚠️ 確定要清空【${currentGroupLabel}】雲端所有玩家資料嗎？（不會影響其他分流）`)) {
-            remove(playersRef);
-        }
+    function renderAll() {
+        renderBoard(globalPlayers);
+        renderPlayerList(globalPlayers);
+    }
+
+    onValue(playersRef, (snapshot) => {
+        const data = snapshot.val() || {};
+        globalPlayers = Object.entries(data)
+            .filter(([, v]) => v && typeof v === 'object' && v.name)
+            .map(([key, v]) => ({ ...v, _key: key }));
+        renderAll();
+    });
+
+    onValue(raidsRef, (snapshot) => {
+        charUsage = buildCharUsage(normalizeRaids(snapshot.val()));
+        renderAll();
     });
 
     function renderBoard(players) {
         const container = document.getElementById('timeBoardContainer');
         if (players.length === 0) {
-            container.innerHTML = `<p style="color: var(--text-sub); text-align: center; width: 100%;">目前【${currentGroupLabel}】雲端無報名資料。</p>`;
+            container.innerHTML = `<p style="color: var(--text-sub); text-align: center; width: 100%;">目前【${escapeHtml(currentGroupLabel)}】雲端無報名資料。</p>`;
             return;
         }
 
         let html = '';
         daysArr.forEach(day => {
-            let dayPlayers = players.filter(p => p.schedule && p.schedule[day]);
+            const dayPlayers = players.filter(p => p.schedule && p.schedule[day]);
 
             html += `
                 <div class="board-column">
@@ -771,21 +731,17 @@
                 html += `<div style="text-align:center; color: var(--text-sub); font-size:0.8rem; margin-top:10px;">無人勾選</div>`;
             } else {
                 dayPlayers.forEach(p => {
-                    let timeStr = p.schedule[day];
-                    const chars = p.characters || [];
-                    const remD = chars.length > 0 ? chars.filter(c => c.role === 'D' && isCharAvailable(c)).length : (p.remD ?? 0);
-                    const remS = chars.length > 0 ? chars.filter(c => c.role === 'S' && isCharAvailable(c)).length : (p.remS ?? 0);
-
+                    const { remD, remS } = getRemaining(p);
                     html += `
                         <div class="board-player-card">
-                            <div class="board-player-name">${p.name}</div>
-                            <div class="board-player-time">🕒 ${timeStr}</div>
+                            <div class="board-player-name">${escapeHtml(p.name)}</div>
+                            <div class="board-player-time">🕒 ${escapeHtml(p.schedule[day])}</div>
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
                                 <div style="display:flex; gap:4px;">
                                     <span class="badge badge-d">${remD}D</span>
                                     <span class="badge badge-s">${remS}S</span>
                                 </div>
-                                ${p.note ? `<span style="font-size:0.75rem; color:#fbbf24; font-weight:bold;" title="${p.note}">💬 有備註</span>` : ''}
+                                ${p.note ? `<span style="font-size:0.75rem; color:#fbbf24; font-weight:bold;" title="${escapeHtml(p.note)}">💬 有備註</span>` : ''}
                             </div>
                         </div>
                     `;
@@ -804,43 +760,43 @@
     function renderPlayerList(players) {
         const container = document.getElementById('playerList');
         if (players.length === 0) {
-            container.innerHTML = `<p style="color: var(--text-sub);">目前【${currentGroupLabel}】無玩家資料。</p>`;
+            container.innerHTML = `<p style="color: var(--text-sub);">目前【${escapeHtml(currentGroupLabel)}】無玩家資料。</p>`;
             return;
         }
 
-        players.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+        const sorted = [...players].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 
         let html = '';
-        players.forEach(p => {
-            let scheduleStr = daysArr
+        sorted.forEach(p => {
+            const scheduleStr = daysArr
                 .filter(day => p.schedule && p.schedule[day])
                 .map(day => `週${day}(${p.schedule[day]})`)
                 .join(', ');
 
-            const chars = p.characters || [];
-            const remD = chars.length > 0 ? chars.filter(c => c.role === 'D' && isCharAvailable(c)).length : (p.remD ?? 0);
-            const remS = chars.length > 0 ? chars.filter(c => c.role === 'S' && isCharAvailable(c)).length : (p.remS ?? 0);
+            const chars = getChars(p);
+            const { remD, remS } = getRemaining(p);
 
             const charListHtml = chars.map(c => {
                 const roleBadge = c.role === 'D' ? 'badge-d' : 'badge-s';
-                const usedRaids = getCharUsedRaids(c);
+                const usedRaids = getUsedRaids(p, c);
                 const remSlots = Math.max(0, MAX_RAIDS_PER_CHAR - usedRaids.length);
                 const isFull = remSlots === 0;
                 const statusText = isFull
-                ? ' (已滿3場)'
-                : ` (剩${remSlots}/${MAX_RAIDS_PER_CHAR}場)`;
-                return `<span class="badge ${isFull ? 'badge-used' : roleBadge}">${c.role} | ${c.job} : ${c.cp} CP${statusText}</span>`;
+                    ? ` (已滿${MAX_RAIDS_PER_CHAR}場)`
+                    : ` (剩${remSlots}/${MAX_RAIDS_PER_CHAR}場)`;
+                const tip = usedRaids.map(u => `週${u.day} ${u.name}`).join('、');
+                return `<span class="badge ${isFull ? 'badge-used' : roleBadge}" ${tip ? `title="已排：${escapeHtml(tip)}"` : ''}>${escapeHtml(c.role)} | ${escapeHtml(c.job)} : ${escapeHtml(c.cp)} CP${statusText}</span>`;
             }).join(' ');
 
             const noteHtml = p.note
-                ? `<div class="player-note-box">💬 備註：${p.note}</div>`
+                ? `<div class="player-note-box">💬 備註：${escapeHtml(p.note)}</div>`
                 : '';
 
             html += `
                 <div class="player-item">
                     <div style="flex:1; min-width: 280px;">
                         <div style="font-weight:bold; font-size:1rem; color:#f1f5f9; margin-bottom: 4px;">
-                            ${p.name}
+                            ${escapeHtml(p.name)}
                             <span style="font-size:0.8rem; color:var(--text-sub); font-weight:normal; margin-left:6px;">
                                 (剩餘可用: ${remD}D / ${remS}S)
                             </span>
@@ -849,14 +805,14 @@
                             ${charListHtml || '<span style="color:var(--text-sub); font-size:0.8rem;">無詳細角色資料</span>'}
                         </div>
                         <div style="font-size:0.82rem; color:#cbd5e1;">
-                            ${scheduleStr ? `📅 ${scheduleStr}` : '<span style="color:var(--text-sub);">未勾選時間</span>'}
+                            ${scheduleStr ? `📅 ${escapeHtml(scheduleStr)}` : '<span style="color:var(--text-sub);">未勾選時間</span>'}
                         </div>
                         ${noteHtml}
                     </div>
 
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <button class="btn btn-warning btn-sm" onclick="editPlayer('${p.name}')">修改資料與角色</button>
-                        <button class="btn btn-danger btn-sm" onclick="deletePlayer('${p.name}')">刪除</button>
+                        <button class="btn btn-warning btn-sm" data-action="edit" data-name="${escapeHtml(p.name)}">修改資料與角色</button>
+                        <button class="btn btn-danger btn-sm" data-action="delete" data-name="${escapeHtml(p.name)}">刪除</button>
                     </div>
                 </div>
             `;
