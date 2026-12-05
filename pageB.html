@@ -141,6 +141,7 @@
         .btn-secondary { background-color: #64748b; color: white; }
         .btn-secondary:hover { background-color: #475569; }
         .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
+        .btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
         .badge {
             padding: 2px 6px;
@@ -236,6 +237,14 @@
             padding: 6px 10px;
             border-radius: 6px;
             border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .slot-index {
+            font-size: 0.72rem;
+            color: var(--text-sub);
+            width: 16px;
+            text-align: center;
+            font-weight: bold;
         }
 
         .slot-item .name {
@@ -353,14 +362,17 @@
             justify-content: center;
             align-items: center;
             z-index: 1000;
+            padding: 12px;
         }
         .modal {
             background: var(--card-bg);
             border: 1px solid var(--card-border);
             border-radius: 12px;
             padding: 24px;
-            width: 90%;
-            max-width: 500px;
+            width: 95%;
+            max-width: 540px;
+            max-height: 90vh;
+            overflow-y: auto;
             box-shadow: 0 10px 25px rgba(0,0,0,0.5);
         }
         .modal h3 {
@@ -368,6 +380,53 @@
             color: #60a5fa;
             border-bottom: 1px solid var(--card-border);
             padding-bottom: 10px;
+        }
+
+        .edit-order-box {
+            background: #0f172a;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 18px;
+        }
+
+        .edit-order-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .edit-order-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .edit-order-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #1e293b;
+            border: 1px solid var(--card-border);
+            border-radius: 6px;
+            padding: 6px 10px;
+        }
+
+        .edit-order-info {
+            flex: 1;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+
+        .order-btn-group {
+            display: flex;
+            gap: 4px;
         }
         
         footer {
@@ -450,33 +509,45 @@
 <!-- 編輯副本 Modal -->
 <div id="editModalOverlay" class="modal-overlay" style="display: none;">
     <div class="modal">
-        <h3>✏️ 編輯副本資訊</h3>
+        <h3>✏️ 編輯副本資訊與成員順序</h3>
         <form id="editRaidForm">
             <input type="hidden" id="editRaidId">
-            <div class="form-group" style="margin-bottom: 12px;">
-                <label for="editRaidDay">預排日期</label>
-                <select id="editRaidDay" required>
-                    <option value="四">週四</option>
-                    <option value="五">週五</option>
-                    <option value="六">週六</option>
-                    <option value="日">週日</option>
-                    <option value="一">週一</option>
-                    <option value="二">週二</option>
-                    <option value="三">週三</option>
-                </select>
+            <div class="form-row" style="margin-bottom: 12px;">
+                <div class="form-group" style="max-width: 120px;">
+                    <label for="editRaidDay">預排日期</label>
+                    <select id="editRaidDay" required>
+                        <option value="四">週四</option>
+                        <option value="五">週五</option>
+                        <option value="六">週六</option>
+                        <option value="日">週日</option>
+                        <option value="一">週一</option>
+                        <option value="二">週二</option>
+                        <option value="三">週三</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="editRaidName">副本名稱</label>
+                    <input type="text" id="editRaidName" required>
+                </div>
+                <div class="form-group" style="max-width: 130px;">
+                    <label for="editRaidTime">開團時間</label>
+                    <input type="text" id="editRaidTime" required>
+                </div>
             </div>
-            <div class="form-group" style="margin-bottom: 12px;">
-                <label for="editRaidName">副本名稱</label>
-                <input type="text" id="editRaidName" required>
-            </div>
-            <div class="form-group" style="margin-bottom: 12px;">
-                <label for="editRaidTime">預定開團時間</label>
-                <input type="text" id="editRaidTime" required>
-            </div>
-            <div class="form-group" style="margin-bottom: 20px;">
+            <div class="form-group" style="margin-bottom: 14px;">
                 <label for="editRaidNote">團長備註 / 攻堅細節</label>
                 <input type="text" id="editRaidNote" placeholder="例如：熟練團、需通關證明">
             </div>
+
+            <!-- 成員排序調整區 -->
+            <div class="edit-order-box">
+                <div class="edit-order-header">
+                    <span style="font-size: 0.85rem; font-weight: bold; color: #93c5fd;">⇅ 成員站位順序（預設 D 在前、S 在後）</span>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="applyFixedDSOrderInModal()">套用固定排序 (D×6 → S×2)</button>
+                </div>
+                <div class="edit-order-list" id="editOrderList"></div>
+            </div>
+
             <div style="display: flex; gap: 10px; justify-content: flex-end;">
                 <button type="button" class="btn btn-secondary" onclick="closeEditModal()">取消</button>
                 <button type="submit" class="btn btn-primary">儲存修改</button>
@@ -548,6 +619,15 @@
     let raidCards = [];
     let notificationsList = [];
     const cardFilterState = {};
+    let editingMembersDraft = [];
+
+    // 固定排序函式：D 在前（1~6），S 在後（7~8），同職業維持原本相對順序
+    function sortMembersFixedDS(members = []) {
+        const dList = members.filter(m => m.role === 'D');
+        const sList = members.filter(m => m.role === 'S');
+        const others = members.filter(m => m.role !== 'D' && m.role !== 'S');
+        return [...dList, ...sList, ...others];
+    }
 
     // 抽取副本主名稱（例如「困終第一團」/「困終第二團」/「困終 1團」皆歸納為「困終」）
     function getRaidKey(name = '') {
@@ -558,7 +638,7 @@
         return cleaned || String(name || '').trim();
     }
 
-    // 取得角色已排入的副本主名稱清單（結合現有副本卡片與資料庫紀錄）
+    // 取得角色已排入的副本主名稱清單
     function getCharUsedRaids(c) {
         const keysFromCards = raidCards
             .filter(r => Array.isArray(r.members) && r.members.some(m => m.charId === c.id))
@@ -659,6 +739,7 @@
             name,
             time,
             note: note || '',
+            customOrder: false,
             members: []
         }).then(() => {
             document.getElementById('raidName').value = '';
@@ -666,6 +747,50 @@
             document.getElementById('raidNote').value = '';
         });
     });
+
+    function renderEditOrderList() {
+        const listEl = document.getElementById('editOrderList');
+        if (!editingMembersDraft || editingMembersDraft.length === 0) {
+            listEl.innerHTML = `<div style="font-size: 0.82rem; color: var(--text-sub); text-align: center; padding: 8px;">此小卡目前尚無成員</div>`;
+            return;
+        }
+
+        listEl.innerHTML = editingMembersDraft.map((m, idx) => {
+            const latest = getLatestMemberInfo(m);
+            const badgeClass = m.role === 'D' ? 'badge-d' : 'badge-s';
+            const partyLabel = idx < 4 ? '1隊' : '2隊';
+            return `
+                <div class="edit-order-item">
+                    <span class="slot-index" style="width: 34px; color: #93c5fd;">${partyLabel}#${idx + 1}</span>
+                    <span class="badge ${badgeClass}">${m.role}</span>
+                    <div class="edit-order-info">
+                        <span>${m.playerName} <span style="color:#93c5fd; font-weight:normal;">(${latest.job})</span></span>
+                        <span class="badge badge-cp">${latest.cp} CP</span>
+                    </div>
+                    <div class="order-btn-group">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="moveEditMember(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移">▲</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="moveEditMember(${idx}, 1)" ${idx === editingMembersDraft.length - 1 ? 'disabled' : ''} title="下移">▼</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    window.moveEditMember = function(index, direction) {
+        const targetIdx = index + direction;
+        if (targetIdx < 0 || targetIdx >= editingMembersDraft.length) return;
+        const temp = editingMembersDraft[index];
+        editingMembersDraft[index] = editingMembersDraft[targetIdx];
+        editingMembersDraft[targetIdx] = temp;
+        document.getElementById('editRaidForm').dataset.orderMode = 'custom';
+        renderEditOrderList();
+    };
+
+    window.applyFixedDSOrderInModal = function() {
+        editingMembersDraft = sortMembersFixedDS(editingMembersDraft);
+        document.getElementById('editRaidForm').dataset.orderMode = 'fixed';
+        renderEditOrderList();
+    };
 
     window.openEditModal = function(raidId) {
         const raid = raidCards.find(r => r.id === raidId);
@@ -677,11 +802,17 @@
         document.getElementById('editRaidTime').value = raid.time;
         document.getElementById('editRaidNote').value = raid.note || '';
 
+        const rawMembers = Array.isArray(raid.members) ? [...raid.members] : [];
+        editingMembersDraft = raid.customOrder ? rawMembers : sortMembersFixedDS(rawMembers);
+        document.getElementById('editRaidForm').dataset.orderMode = raid.customOrder ? 'custom' : 'fixed';
+        renderEditOrderList();
+
         document.getElementById('editModalOverlay').style.display = 'flex';
     };
 
     window.closeEditModal = function() {
         document.getElementById('editModalOverlay').style.display = 'none';
+        editingMembersDraft = [];
     };
 
     document.getElementById('editRaidForm').addEventListener('submit', (e) => {
@@ -691,6 +822,7 @@
         const name = document.getElementById('editRaidName').value.trim();
         const time = document.getElementById('editRaidTime').value.trim();
         const note = document.getElementById('editRaidNote').value.trim();
+        const isCustomOrder = document.getElementById('editRaidForm').dataset.orderMode === 'custom';
 
         const oldRaid = raidCards.find(r => r.id === raidId);
         const oldKey = oldRaid ? getRaidKey(oldRaid.name) : '';
@@ -701,6 +833,8 @@
         updates[groupPath(`raids/${raidId}/name`)] = name;
         updates[groupPath(`raids/${raidId}/time`)] = time;
         updates[groupPath(`raids/${raidId}/note`)] = note;
+        updates[groupPath(`raids/${raidId}/customOrder`)] = isCustomOrder;
+        updates[groupPath(`raids/${raidId}/members`)] = editingMembersDraft;
 
         if (oldRaid && oldKey !== newKey && Array.isArray(oldRaid.members)) {
             oldRaid.members.forEach(m => {
@@ -824,7 +958,7 @@
             return;
         }
 
-        const members = raid.members ? [...raid.members] : [];
+        let members = raid.members ? [...raid.members] : [];
 
         if (members.length >= 8) {
             alert("團隊人數已滿 8 人！");
@@ -871,6 +1005,11 @@
             cp: targetChar.cp
         });
 
+        // 若未手動自訂順序，新加入成員自動套用固定排序（D 在前、S 在後）
+        if (!raid.customOrder) {
+            members = sortMembersFixedDS(members);
+        }
+
         if (cardFilterState[raidId]) {
             cardFilterState[raidId].selectedPlayer = '';
         }
@@ -878,11 +1017,14 @@
         update(ref(db, groupPath(`raids/${raidId}`)), { members });
     };
 
-    window.removePlayerFromRaid = function(raidId, memberIndex) {
+    window.removePlayerFromRaid = function(raidId, memberCharId) {
         const raid = raidCards.find(r => r.id === raidId);
         if (!raid || !raid.members) return;
 
-        const removedMember = raid.members[memberIndex];
+        const displayMembers = raid.customOrder ? [...raid.members] : sortMembersFixedDS(raid.members);
+        const removedMember = displayMembers.find(m => m.charId === memberCharId);
+        if (!removedMember) return;
+
         const player = playersData.find(p => p.name === removedMember.playerName);
         const targetRaidKey = getRaidKey(raid.name);
 
@@ -903,8 +1045,7 @@
             update(ref(db), updates);
         }
 
-        const members = [...raid.members];
-        members.splice(memberIndex, 1);
+        const members = displayMembers.filter(m => m.charId !== memberCharId);
         update(ref(db, groupPath(`raids/${raidId}`)), { members });
     };
 
@@ -919,7 +1060,8 @@
 
         raidCards.forEach(raid => {
             const state = cardFilterState[raid.id] || { role: 'ALL', selectedPlayer: '', search: '' };
-            const members = raid.members || [];
+            const rawMembers = raid.members || [];
+            const members = raid.customOrder ? rawMembers : sortMembersFixedDS(rawMembers);
             const countD = members.filter(m => m.role === 'D').length;
             const countS = members.filter(m => m.role === 'S').length;
             const totalCount = members.length;
@@ -978,12 +1120,13 @@
                     const badgeClass = m.role === 'D' ? 'badge-d' : 'badge-s';
                     html += `
                         <div class="slot-item">
+                            <span class="slot-index">${idx + 1}</span>
                             <span class="badge ${badgeClass}">${m.role}</span>
                             <div class="name">
                                 <span>${m.playerName} <span style="color:#93c5fd; font-weight:normal;">(${m.job || ''})</span></span>
                                 <span class="badge badge-cp">${m.cp || 0} CP</span>
                             </div>
-                            <button class="btn btn-danger btn-sm" onclick="removePlayerFromRaid('${raid.id}', ${idx})" style="padding: 2px 6px;">✕</button>
+                            <button class="btn btn-danger btn-sm" onclick="removePlayerFromRaid('${raid.id}', '${m.charId}')" style="padding: 2px 6px;">✕</button>
                         </div>
                     `;
                 });
