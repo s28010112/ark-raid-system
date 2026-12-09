@@ -5,450 +5,33 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>副本排團控制台</title>
     <link rel="icon" href="favicon.png" type="image/png">
-    <style>
-        :root {
-            --bg-color: #0f172a;
-            --card-bg: #1e293b;
-            --card-border: #334155;
-            --primary: #3b82f6;
-            --primary-hover: #2563eb;
-            --accent-d: #ef4444;
-            --accent-s: #10b981;
-            --accent-cp: #f59e0b;
-            --text-main: #f8fafc;
-            --text-sub: #94a3b8;
-        }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-main);
-            margin: 0;
-            padding: 20px 10px;
-        }
-
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-        }
-
-        header {
-            text-align: center;
-            margin-bottom: 20px;
-        }
-
-        header h1 {
-            font-size: 1.8rem;
-            color: #60a5fa;
-            margin-bottom: 8px;
-        }
-
-        .card {
-            background-color: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 12px;
-            padding: 20px;
-            margin-bottom: 20px;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-        }
-
-        .notify-card {
-            background: rgba(245, 158, 11, 0.12);
-            border: 1px solid rgba(245, 158, 11, 0.55);
-        }
-
-        .notify-list {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .notify-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 10px;
-            background: #0f172a;
-            border: 1px solid rgba(245, 158, 11, 0.35);
-            border-radius: 8px;
-            padding: 10px 12px;
-            font-size: 0.88rem;
-        }
-
-        .card-header-flex {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 16px;
-            border-bottom: 1px solid var(--card-border);
-            padding-bottom: 8px;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-
-        .card-header-flex h2 {
-            font-size: 1.2rem;
-            margin: 0;
-            color: #93c5fd;
-        }
-
-        .form-row {
-            display: flex;
-            gap: 12px;
-            margin-bottom: 12px;
-            flex-wrap: wrap;
-        }
-
-        .form-group {
-            flex: 1;
-            min-width: 160px;
-        }
-
-        label {
-            display: block;
-            font-size: 0.85rem;
-            font-weight: 600;
-            margin-bottom: 5px;
-            color: var(--text-main);
-        }
-
-        input, select, textarea {
-            width: 100%;
-            padding: 8px 10px;
-            background-color: #0f172a;
-            border: 1px solid var(--card-border);
-            border-radius: 6px;
-            color: #fff;
-            box-sizing: border-box;
-            font-size: 0.9rem;
-            font-family: inherit;
-        }
-
-        .btn {
-            padding: 8px 16px;
-            border-radius: 6px;
-            border: none;
-            font-weight: bold;
-            font-size: 0.9rem;
-            cursor: pointer;
-        }
-        .btn-primary { background-color: var(--primary); color: white; }
-        .btn-primary:hover { background-color: var(--primary-hover); }
-        .btn-warning { background-color: #f59e0b; color: white; }
-        .btn-warning:hover { background-color: #d97706; }
-        .btn-danger { background-color: #dc2626; color: white; }
-        .btn-danger:hover { background-color: #b91c1c; }
-        .btn-secondary { background-color: #64748b; color: white; }
-        .btn-secondary:hover { background-color: #475569; }
-        .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
-        .btn:disabled { opacity: 0.35; cursor: not-allowed; }
-
-        .badge {
-            padding: 2px 6px;
-            border-radius: 4px;
-            font-size: 0.75rem;
-            font-weight: bold;
-            white-space: nowrap;
-        }
-        .badge-d { background: rgba(239, 68, 68, 0.2); color: var(--accent-d); border: 1px solid var(--accent-d); }
-        .badge-s { background: rgba(16, 185, 129, 0.2); color: var(--accent-s); border: 1px solid var(--accent-s); }
-        .badge-cp { background: rgba(245, 158, 11, 0.2); color: var(--accent-cp); border: 1px solid var(--accent-cp); }
-
-        .header-nav-btn {
-            display: inline-block;
-            margin-top: 6px;
-            background: #10b981;
-            color: white;
-            padding: 8px 16px;
-            border-radius: 6px;
-            text-decoration: none;
-            font-weight: bold;
-            font-size: 0.9rem;
-            transition: background 0.2s;
-        }
-        .header-nav-btn:hover { background: #059669; }
-
-        .raid-cards-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-            gap: 16px;
-        }
-
-        .raid-card {
-            background: #131d31;
-            border: 1px solid var(--card-border);
-            border-radius: 10px;
-            padding: 16px;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .raid-card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            border-bottom: 1px solid var(--card-border);
-            padding-bottom: 8px;
-        }
-
-        .raid-title {
-            font-size: 1.1rem;
-            font-weight: bold;
-            color: #60a5fa;
-        }
-
-        .raid-meta {
-            font-size: 0.8rem;
-            color: var(--text-sub);
-            margin-top: 2px;
-        }
-
-        .raid-note {
-            font-size: 0.85rem;
-            color: #fbbf24;
-            background: rgba(245, 158, 11, 0.1);
-            padding: 6px 10px;
-            border-radius: 6px;
-            border-left: 3px solid #f59e0b;
-            word-break: break-word;
-        }
-
-        .raid-stats {
-            display: flex;
-            gap: 8px;
-            font-size: 0.85rem;
-            align-items: center;
-            flex-wrap: wrap;
-        }
-
-        .player-slots {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
-        .slot-item {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            background: #0f172a;
-            padding: 6px 10px;
-            border-radius: 6px;
-            border: 1px solid rgba(255,255,255,0.05);
-        }
-
-        .slot-index {
-            font-size: 0.72rem;
-            color: var(--text-sub);
-            width: 16px;
-            text-align: center;
-            font-weight: bold;
-        }
-
-        .slot-item .name {
-            flex: 1;
-            font-size: 0.88rem;
-            font-weight: bold;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-        }
-
-        .add-player-box {
-            background: #0f172a;
-            padding: 12px;
-            border-radius: 8px;
-            border: 1px solid var(--card-border);
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .filter-tabs {
-            display: flex;
-            gap: 4px;
-            background: #1e293b;
-            padding: 3px;
-            border-radius: 6px;
-        }
-
-        .filter-tab {
-            flex: 1;
-            background: transparent;
-            border: none;
-            color: var(--text-sub);
-            padding: 4px 6px;
-            font-size: 0.78rem;
-            font-weight: bold;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: all 0.15s;
-        }
-        .filter-tab.active {
-            background: var(--primary);
-            color: white;
-        }
-        .filter-tab.active-d {
-            background: var(--accent-d);
-            color: white;
-        }
-        .filter-tab.active-s {
-            background: var(--accent-s);
-            color: white;
-        }
-
-        .player-select-row {
-            display: flex;
-            gap: 6px;
-        }
-
-        .char-picker-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 6px;
-            margin-top: 2px;
-        }
-
-        .char-pick-btn {
-            background: #1e293b;
-            border: 1px solid var(--card-border);
-            border-radius: 6px;
-            padding: 6px 8px;
-            color: var(--text-main);
-            cursor: pointer;
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 3px;
-            text-align: left;
-            transition: all 0.15s;
-        }
-        .char-pick-btn:hover {
-            border-color: #60a5fa;
-            background: #26354d;
-            transform: translateY(-1px);
-        }
-        .char-pick-btn.role-d:hover { border-color: var(--accent-d); }
-        .char-pick-btn.role-s:hover { border-color: var(--accent-s); }
-
-        .char-pick-top {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            width: 100%;
-            font-size: 0.85rem;
-            font-weight: bold;
-        }
-
-        .char-pick-cp {
-            font-size: 0.75rem;
-            color: #fbbf24;
-            font-weight: 600;
-        }
-
-        .char-pick-sub {
-            font-size: 0.7rem;
-            color: var(--text-sub);
-        }
-
-        .modal-overlay {
-            position: fixed;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(0, 0, 0, 0.7);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            z-index: 1000;
-            padding: 12px;
-        }
-        .modal {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 12px;
-            padding: 24px;
-            width: 95%;
-            max-width: 540px;
-            max-height: 90vh;
-            overflow-y: auto;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-        }
-        .modal h3 {
-            margin-top: 0;
-            color: #60a5fa;
-            border-bottom: 1px solid var(--card-border);
-            padding-bottom: 10px;
-        }
-
-        .edit-order-box {
-            background: #0f172a;
-            border: 1px solid var(--card-border);
-            border-radius: 8px;
-            padding: 12px;
-            margin-bottom: 18px;
-        }
-
-        .edit-order-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 10px;
-            flex-wrap: wrap;
-        }
-
-        .edit-order-list {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
-        .edit-order-item {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            background: #1e293b;
-            border: 1px solid var(--card-border);
-            border-radius: 6px;
-            padding: 6px 10px;
-        }
-
-        .edit-order-info {
-            flex: 1;
-            font-size: 0.85rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-        }
-
-        .order-btn-group {
-            display: flex;
-            gap: 4px;
-        }
-        
-        footer {
-            text-align: center;
-            margin-top: 30px;
-            color: var(--text-sub);
-            font-size: 0.85rem;
-        }
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
+<header class="site-header">
+    <div class="site-header-inner">
+        <a class="brand" href="index.html">
+            <img class="brand-emblem" src="favicon.png" alt="">
+            <span class="brand-title">失落的方舟 副本排團</span>
+            <span class="group-chip" id="groupChip">team1</span>
+        </a>
+        <nav class="nav-tabs" aria-label="頁面切換">
+            <a class="nav-tab" href="index.html">報名登記</a>
+            <a class="nav-tab active" href="pageB.html" aria-current="page">排團控制台</a>
+        </nav>
+    </div>
+</header>
+
 <div class="container">
-    <header>
-        <h1 id="pageMainTitle">🎮 副本排團控制台</h1>
-        <a href="index.html" class="header-nav-btn">前往登記版 🚀</a>
-    </header>
 
     <!-- 角色變動退團通知區 -->
     <div class="card notify-card" id="notificationsCard" style="display: none;">
-        <div class="card-header-flex" style="margin-bottom: 10px; border-bottom-color: rgba(245, 158, 11, 0.35);">
-            <h2 style="color: #fbbf24;">🔔 團長通知：角色變動自動退團提醒</h2>
+        <div class="card-header-flex">
+            <h2>團長通知：角色變動自動退團</h2>
             <button type="button" class="btn btn-secondary btn-sm" onclick="clearAllNotifications()">全部清除</button>
         </div>
         <div class="notify-list" id="notificationsList"></div>
@@ -457,11 +40,11 @@
     <!-- 創建副本小卡表單 -->
     <div class="card">
         <div class="card-header-flex">
-            <h2>➕ 創建新副本小卡</h2>
+            <h2>建立新副本小卡</h2>
         </div>
         <form id="createRaidForm">
             <div class="form-row">
-                <div class="form-group" style="max-width: 150px;">
+                <div class="form-group compact" style="max-width: 150px;">
                     <label for="raidDay">預排日期</label>
                     <select id="raidDay" required>
                         <option value="四">週四</option>
@@ -477,13 +60,13 @@
                     <label for="raidName">副本名稱</label>
                     <input type="text" id="raidName" placeholder="例如：雷神" required>
                 </div>
-                <div class="form-group" style="max-width: 200px;">
+                <div class="form-group compact" style="max-width: 200px;">
                     <label for="raidTime">預定開團時間</label>
                     <input type="text" id="raidTime" placeholder="例如：21:00" required>
                 </div>
             </div>
-            <div class="form-group" style="margin-bottom: 12px;">
-                <label for="raidNote">團長備註 / 攻堅細節 (選填)</label>
+            <div class="form-group" style="margin-bottom: 14px;">
+                <label for="raidNote">團長備註 / 攻堅細節（選填）</label>
                 <input type="text" id="raidNote" placeholder="例如：有無六寶龍">
             </div>
             <button type="submit" class="btn btn-primary">建立副本小卡</button>
@@ -493,27 +76,27 @@
     <!-- 副本小卡展示區 -->
     <div class="card">
         <div class="card-header-flex">
-            <h2>📋 已創建副本團隊</h2>
-            <button class="btn btn-danger btn-sm" onclick="clearAllRaidCards()">🗑️ 一鍵清除所有卡片</button>
+            <h2>已建立的副本團隊</h2>
+            <button class="btn btn-danger btn-sm" onclick="clearAllRaidCards()">清除所有卡片</button>
         </div>
         <div class="raid-cards-grid" id="raidCardsContainer"></div>
     </div>
-	
+
     <footer>
-        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.8 </div>
-        <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
+        <div>© 2026 作者: 黃老哥 | 當前版本：v0.9</div>
+        <div class="footer-sub">LostARK Raid system All Rights Reserved.</div>
     </footer>
 
 </div>
 
 <!-- 編輯副本 Modal -->
 <div id="editModalOverlay" class="modal-overlay" style="display: none;">
-    <div class="modal">
-        <h3>✏️ 編輯副本資訊與成員順序</h3>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+        <h3 id="editModalTitle">編輯副本資訊與成員順序</h3>
         <form id="editRaidForm">
             <input type="hidden" id="editRaidId">
-            <div class="form-row" style="margin-bottom: 12px;">
-                <div class="form-group" style="max-width: 120px;">
+            <div class="form-row">
+                <div class="form-group compact" style="max-width: 120px;">
                     <label for="editRaidDay">預排日期</label>
                     <select id="editRaidDay" required>
                         <option value="四">週四</option>
@@ -529,7 +112,7 @@
                     <label for="editRaidName">副本名稱</label>
                     <input type="text" id="editRaidName" required>
                 </div>
-                <div class="form-group" style="max-width: 130px;">
+                <div class="form-group compact" style="max-width: 130px;">
                     <label for="editRaidTime">開團時間</label>
                     <input type="text" id="editRaidTime" required>
                 </div>
@@ -542,13 +125,13 @@
             <!-- 成員排序調整區 -->
             <div class="edit-order-box">
                 <div class="edit-order-header">
-                    <span style="font-size: 0.85rem; font-weight: bold; color: #93c5fd;">⇅ 成員站位順序（預設 D 在前、S 在後）</span>
-                    <button type="button" class="btn btn-primary btn-sm" onclick="applyFixedDSOrderInModal()">套用固定排序 (D×6 → S×2)</button>
+                    <span class="edit-order-title">成員站位順序（預設每隊 3D + 1S）</span>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="applyFixedDSOrderInModal()">套用固定站位（每隊 3D + 1S）</button>
                 </div>
                 <div class="edit-order-list" id="editOrderList"></div>
             </div>
 
-            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+            <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" onclick="closeEditModal()">取消</button>
                 <button type="submit" class="btn btn-primary">儲存修改</button>
             </div>
@@ -560,19 +143,19 @@
 <script type="module">
     import { ref, set, onValue, remove, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
     import {
-        db, MAX_RAIDS_PER_CHAR, MAX_RAID_MEMBERS, currentGroupLabel, groupPath, rewriteGroupLinks,
-        escapeHtml, toArray, getRaidKey, sortMembersFixedDS, normalizeRaids, buildCharUsage, getCharUsage
+        db, MAX_RAIDS_PER_CHAR, MAX_RAID_MEMBERS, currentGroupLabel, groupPath, initHeader, toast,
+        escapeHtml, toArray, getRaidKey, sortMembersFixedDS, assignFixedSeats, PARTY_SIZE,
+        normalizeRaids, buildCharUsage, getCharUsage
     } from './js/common.js';
 
-    document.title = `[${currentGroupLabel}] 副本排團控制台`;
-    document.getElementById('pageMainTitle').innerText = `🎮 副本排團控制台（${currentGroupLabel}）`;
-    rewriteGroupLinks();
+    initHeader('副本排團控制台');
 
     const raidsRef = ref(db, groupPath('raids'));
+    const raidContainer = document.getElementById('raidCardsContainer');
     let playersData = [];
     let raidCards = [];
     let notificationsList = [];
-    let charUsage = new Map();   // #5：角色已排場次一律由 raids 推算
+    let charUsage = new Map();   // 角色已排場次一律由 raids 推算
     const cardFilterState = {};
     let editingMembersDraft = [];
 
@@ -609,6 +192,16 @@
         };
     }
 
+    // 產生 8 個座位：固定站位為每隊 3D + 1S，空位標示「待補 D / S」；自訂排序時依順序入座，空位接在最後
+    function buildSeats(raid, members) {
+        if (raid.customOrder) {
+            const seats = members.map(m => ({ member: m }));
+            while (seats.length < MAX_RAID_MEMBERS) seats.push({ need: '' });
+            return seats;
+        }
+        return assignFixedSeats(members);
+    }
+
     // ===== 通知 =====
     onValue(ref(db, groupPath('notifications')), (snapshot) => {
         const data = snapshot.val();
@@ -634,12 +227,10 @@
         listEl.innerHTML = notificationsList.map(n => `
             <div class="notify-item">
                 <div>
-                    <strong style="color:#fbbf24;">${escapeHtml(n.summary || `${n.playerName} 修改了角色配置`)}</strong>
-                    <div style="font-size:0.75rem; color:var(--text-sub); margin-top:2px;">
-                        ${n.createdAt ? escapeHtml(new Date(n.createdAt).toLocaleString('zh-TW')) : ''}
-                    </div>
+                    <div>${escapeHtml(n.summary || `${n.playerName} 修改了角色配置`)}</div>
+                    <div class="notify-time">${n.createdAt ? escapeHtml(new Date(n.createdAt).toLocaleString('zh-TW')) : ''}</div>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" data-action="dismiss" data-id="${escapeHtml(n.id)}">已讀移除</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="dismiss" data-id="${escapeHtml(n.id)}">已讀</button>
             </div>
         `).join('');
     }
@@ -688,32 +279,40 @@
             document.getElementById('raidName').value = '';
             document.getElementById('raidTime').value = '';
             document.getElementById('raidNote').value = '';
-        }).catch(err => alert(`❌ 建立失敗：${err.message || err}`));
+            toast(`已建立【週${day} ${name}】`, 'success');
+        }).catch(err => toast(`建立失敗：${err.message || err}`, 'error'));
     });
 
     // ===== 編輯 Modal =====
     function renderEditOrderList() {
         const listEl = document.getElementById('editOrderList');
         if (!editingMembersDraft || editingMembersDraft.length === 0) {
-            listEl.innerHTML = `<div style="font-size: 0.82rem; color: var(--text-sub); text-align: center; padding: 8px;">此小卡目前尚無成員</div>`;
+            listEl.innerHTML = `<div class="empty-text" style="padding: 8px;">此小卡目前尚無成員</div>`;
             return;
         }
 
+        // 每位成員實際的座位：固定站位依 3D+1S 分配（中間可能有空位），自訂排序則照順序
+        const isFixed = document.getElementById('editRaidForm').dataset.orderMode !== 'custom';
+        const seatIndexes = isFixed
+            ? assignFixedSeats(editingMembersDraft).map((s, i) => (s.member ? i : -1)).filter(i => i >= 0)
+            : editingMembersDraft.map((_, i) => i);
+        const firstParty2 = seatIndexes.findIndex(pos => pos >= PARTY_SIZE);
+
         listEl.innerHTML = editingMembersDraft.map((m, idx) => {
             const latest = getLatestMemberInfo(m);
-            const badgeClass = m.role === 'D' ? 'badge-d' : 'badge-s';
-            const partyLabel = idx < 4 ? '1隊' : '2隊';
+            const roleClass = m.role === 'D' ? 'role-d' : 'role-s';
+            const pos = seatIndexes[idx];
+            const partyLabel = pos < PARTY_SIZE ? '1隊' : '2隊';
             return `
-                <div class="edit-order-item">
-                    <span class="slot-index" style="width: 34px; color: #93c5fd;">${partyLabel}#${idx + 1}</span>
-                    <span class="badge ${badgeClass}">${escapeHtml(m.role)}</span>
+                <div class="edit-order-item ${roleClass} ${idx === firstParty2 && idx > 0 ? 'party-break' : ''}">
+                    <span class="edit-order-pos num">${partyLabel} #${pos + 1}</span>
                     <div class="edit-order-info">
-                        <span>${escapeHtml(m.playerName)} <span style="color:#93c5fd; font-weight:normal;">(${escapeHtml(latest.job)})</span></span>
-                        <span class="badge badge-cp">${latest.cp} CP</span>
+                        <span>${escapeHtml(m.playerName)} <span class="job">${escapeHtml(latest.job)}</span></span>
+                        <span class="cp num">${latest.cp}</span>
                     </div>
                     <div class="order-btn-group">
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="moveEditMember(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移">▲</button>
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="moveEditMember(${idx}, 1)" ${idx === editingMembersDraft.length - 1 ? 'disabled' : ''} title="下移">▼</button>
+                        <button type="button" class="btn btn-secondary btn-icon" onclick="moveEditMember(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} aria-label="上移">▲</button>
+                        <button type="button" class="btn btn-secondary btn-icon" onclick="moveEditMember(${idx}, 1)" ${idx === editingMembersDraft.length - 1 ? 'disabled' : ''} aria-label="下移">▼</button>
                     </div>
                 </div>
             `;
@@ -759,7 +358,15 @@
         editingMembersDraft = [];
     };
 
-    // #6：以 transaction 儲存，Modal 開著期間別人加入 / 移除的成員不會被覆蓋
+    // 點背景或按 Esc 關閉
+    document.getElementById('editModalOverlay').addEventListener('click', (e) => {
+        if (e.target.id === 'editModalOverlay') closeEditModal();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.getElementById('editModalOverlay').style.display === 'flex') closeEditModal();
+    });
+
+    // 以 transaction 儲存，Modal 開著期間別人加入 / 移除的成員不會被覆蓋
     document.getElementById('editRaidForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const raidId = document.getElementById('editRaidId').value;
@@ -806,29 +413,30 @@
             });
 
             if (!result.committed) {
-                if (errorMsg) alert(errorMsg);
+                if (errorMsg) toast(errorMsg, 'warning');
                 return;
             }
             closeEditModal();
+            toast('副本資訊已更新', 'success');
         } catch (err) {
             console.error(err);
-            alert(`❌ 儲存失敗：${err.message || err}`);
+            toast(`儲存失敗：${err.message || err}`, 'error');
         }
     });
 
-    // ===== 刪除 / 清除 =====
-    // #5：場次由 raids 推算，刪卡即釋出，不需要再回寫玩家資料
+    // ===== 刪除 / 清除（場次由 raids 推算，刪卡即釋出） =====
     window.clearAllRaidCards = async function() {
         if (raidCards.length === 0) {
-            alert("目前沒有任何副本卡片可清除！");
+            toast('目前沒有任何副本卡片可清除');
             return;
         }
         if (!confirm(`⚠️ 警告：確定要清除【${currentGroupLabel}】的所有副本卡片嗎？\n清空後本團所有角色將會恢復為可出團狀態！`)) return;
 
         try {
             await remove(raidsRef);
+            toast('已清除所有副本卡片', 'success');
         } catch (err) {
-            alert(`❌ 清除失敗：${err.message || err}`);
+            toast(`清除失敗：${err.message || err}`, 'error');
         }
     };
 
@@ -837,16 +445,16 @@
         try {
             await remove(ref(db, groupPath(`raids/${raidId}`)));
         } catch (err) {
-            alert(`❌ 刪除失敗：${err.message || err}`);
+            toast(`刪除失敗：${err.message || err}`, 'error');
         }
     }
 
-    // ===== 加入 / 移除成員（#6：transaction，驗證用的是伺服器最新資料） =====
+    // ===== 加入 / 移除成員（transaction，驗證用的是伺服器最新資料） =====
     async function addCharToRaid(raidId, playerName, charId) {
         const player = playersData.find(p => p.name === playerName);
         const targetChar = toArray(player?.characters).find(c => c.id === charId);
         if (!player || !targetChar) {
-            alert('找不到該玩家或角色，資料可能剛被修改，請再試一次。');
+            toast('找不到該玩家或角色，資料可能剛被修改，請再試一次。', 'warning');
             return;
         }
 
@@ -862,23 +470,23 @@
 
                 const members = toArray(raid.members);
                 if (members.length >= MAX_RAID_MEMBERS) {
-                    errorMsg = `團隊人數已滿 ${MAX_RAID_MEMBERS} 人！`;
+                    errorMsg = `團隊人數已滿 ${MAX_RAID_MEMBERS} 人`;
                     return;
                 }
                 if (members.some(m => m.playerName === playerName)) {
-                    errorMsg = `${playerName} 已經有角色在這個副本團隊中了！`;
+                    errorMsg = `${playerName} 已經有角色在這個副本團隊中了`;
                     return;
                 }
 
                 const used = getCharUsage(buildCharUsage(raids), playerName, charId);
                 if (used.length >= MAX_RAIDS_PER_CHAR) {
-                    errorMsg = `該角色本週已排滿 ${MAX_RAIDS_PER_CHAR} 場副本！`;
+                    errorMsg = `該角色本週已排滿 ${MAX_RAIDS_PER_CHAR} 場副本`;
                     return;
                 }
 
                 const targetKey = getRaidKey(raid.name);
                 if (used.some(u => u.key === targetKey)) {
-                    errorMsg = `該角色（${targetChar.job}）本週已經排過【${targetKey}】，同一隻角色無法重複打相同副本！`;
+                    errorMsg = `該角色（${targetChar.job}）本週已經排過【${targetKey}】，同一隻角色無法重複打相同副本`;
                     return;
                 }
 
@@ -889,7 +497,7 @@
                     toArray(r.members).some(m => m.playerName === playerName));
                 if (conflict) {
                     const r = conflict[1];
-                    errorMsg = `⚠️ 時間衝突！\n玩家 [${playerName}] 已在 週${r.day} ${r.time} 參加了團體【${r.name}】！`;
+                    errorMsg = `時間衝突：${playerName} 已在 週${r.day} ${r.time} 參加了【${r.name}】`;
                     return;
                 }
 
@@ -900,20 +508,20 @@
                     job: targetChar.job,
                     cp: Number(targetChar.cp) || 0
                 });
-                // 若未手動自訂順序，新加入成員自動套用固定排序（D 在前、S 在後）
+                // 若未手動自訂順序，新加入成員自動套用固定站位（每隊 3D + 1S）
                 raid.members = raid.customOrder ? members : sortMembersFixedDS(members);
                 return raids;
             });
 
             if (!result.committed) {
-                if (errorMsg) alert(errorMsg);
+                if (errorMsg) toast(errorMsg, 'warning');
                 return;
             }
             getFilterState(raidId).selectedPlayer = '';
             renderRaidCards();
         } catch (err) {
             console.error(err);
-            alert(`❌ 加入失敗：${err.message || err}`);
+            toast(`加入失敗：${err.message || err}`, 'error');
         }
     }
 
@@ -928,12 +536,11 @@
             });
         } catch (err) {
             console.error(err);
-            alert(`❌ 移除失敗：${err.message || err}`);
+            toast(`移除失敗：${err.message || err}`, 'error');
         }
     }
 
-    // ===== #2：事件委派（取代 inline onclick 帶使用者資料） =====
-    const raidContainer = document.getElementById('raidCardsContainer');
+    // ===== 事件委派（取代 inline onclick 帶使用者資料） =====
 
     raidContainer.addEventListener('click', (e) => {
         const el = e.target.closest('[data-action]');
@@ -980,28 +587,48 @@
     });
 
     // ===== 繪製副本卡 =====
+    function renderSeat(seat, rid) {
+        if (!seat.member) {
+            if (seat.need === 'D') return `<div class="seat empty need-d">待補 D</div>`;
+            if (seat.need === 'S') return `<div class="seat empty need-s">待補 S</div>`;
+            return `<div class="seat empty">空位</div>`;
+        }
+        const m = seat.member;
+        const roleClass = m.role === 'D' ? 'role-d' : 'role-s';
+        return `
+            <div class="seat ${roleClass}">
+                <span class="seat-name">${escapeHtml(m.playerName)}</span>
+                <span class="seat-job">${escapeHtml(m.job || '')}</span>
+                <span class="seat-cp num">${m.cp || 0}</span>
+                <button class="btn btn-ghost btn-icon" data-action="remove-member" data-raid-id="${rid}" data-player="${escapeHtml(m.playerName)}" data-char-id="${escapeHtml(m.charId)}" aria-label="移除 ${escapeHtml(m.playerName)}">✕</button>
+            </div>
+        `;
+    }
+
     function renderRaidCards() {
         const container = raidContainer;
         if (raidCards.length === 0) {
-            container.innerHTML = `<p style="color: var(--text-sub); grid-column: 1/-1; text-align: center;">目前【${escapeHtml(currentGroupLabel)}】雲端尚未建立任何副本小卡。</p>`;
+            container.innerHTML = `<p class="empty-text">目前【${escapeHtml(currentGroupLabel)}】還沒有副本小卡，從上方建立第一團。</p>`;
             return;
         }
 
-        let html = '';
-
-        raidCards.forEach(raid => {
+        container.innerHTML = raidCards.map(raid => {
             const rid = escapeHtml(raid.id);
             const state = getFilterState(raid.id);
-            const members = raid.customOrder ? raid.members : sortMembersFixedDS(raid.members);
+            const members = (raid.customOrder ? raid.members : sortMembersFixedDS(raid.members))
+                .map(m => ({ ...m, ...getLatestMemberInfo(m) }));
             const countD = members.filter(m => m.role === 'D').length;
             const countS = members.filter(m => m.role === 'S').length;
             const totalCount = members.length;
-
-            const enrichedMembers = members.map(m => ({ ...m, ...getLatestMemberInfo(m) }));
+            const isFull = totalCount >= MAX_RAID_MEMBERS;
 
             const avgCP = totalCount > 0
-                ? Math.round(enrichedMembers.reduce((sum, m) => sum + (m.cp || 0), 0) / totalCount)
+                ? Math.round(members.reduce((sum, m) => sum + (m.cp || 0), 0) / totalCount)
                 : 0;
+
+            const seats = buildSeats(raid, members);
+            const party1 = seats.slice(0, PARTY_SIZE).map(s => renderSeat(s, rid)).join('');
+            const party2 = seats.slice(PARTY_SIZE, MAX_RAID_MEMBERS).map(s => renderSeat(s, rid)).join('');
 
             const eligiblePlayers = playersData.filter(p => {
                 if (!p.schedule || !p.schedule[raid.day]) return false;
@@ -1016,122 +643,105 @@
 
             const currentSelectedPlayerObj = eligiblePlayers.find(p => p.name === state.selectedPlayer);
 
-            html += `
-                <div class="raid-card">
-                    <div class="raid-card-header">
-                        <div>
-                            <div class="raid-title">[週${escapeHtml(raid.day)}] ${escapeHtml(raid.name)}</div>
-                            <div class="raid-meta">🕒 時間：${escapeHtml(raid.time)}</div>
-                        </div>
-                        <div style="display:flex; gap: 4px;">
-                            <button class="btn btn-warning btn-sm" data-action="edit-raid" data-raid-id="${rid}">編輯</button>
-                            <button class="btn btn-danger btn-sm" data-action="delete-raid" data-raid-id="${rid}">刪除</button>
-                        </div>
-                    </div>
-
-                    ${raid.note ? `<div class="raid-note">📌 備註：${escapeHtml(raid.note)}</div>` : ''}
-
-                    <div class="raid-stats">
-                        <span>成員 (${totalCount}/${MAX_RAID_MEMBERS}):</span>
-                        <span class="badge badge-d">${countD} D</span>
-                        <span class="badge badge-s">${countS} S</span>
-                        ${totalCount > 0 ? `<span class="badge badge-cp">均戰 ${avgCP}</span>` : ''}
-                    </div>
-
-                    <div class="player-slots">
-            `;
-
-            if (enrichedMembers.length === 0) {
-                html += `<div style="color: var(--text-sub); font-size: 0.85rem; text-align:center; padding:10px 0;">尚未加入任何玩家</div>`;
-            } else {
-                enrichedMembers.forEach((m, idx) => {
-                    const badgeClass = m.role === 'D' ? 'badge-d' : 'badge-s';
-                    html += `
-                        <div class="slot-item">
-                            <span class="slot-index">${idx + 1}</span>
-                            <span class="badge ${badgeClass}">${escapeHtml(m.role)}</span>
-                            <div class="name">
-                                <span>${escapeHtml(m.playerName)} <span style="color:#93c5fd; font-weight:normal;">(${escapeHtml(m.job || '')})</span></span>
-                                <span class="badge badge-cp">${m.cp || 0} CP</span>
-                            </div>
-                            <button class="btn btn-danger btn-sm" data-action="remove-member" data-raid-id="${rid}" data-player="${escapeHtml(m.playerName)}" data-char-id="${escapeHtml(m.charId)}" style="padding: 2px 6px;">✕</button>
-                        </div>
-                    `;
-                });
-            }
-
-            html += `
-                    </div>
-
-                    <div class="add-player-box">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:0.8rem; font-weight:bold; color:#93c5fd;">➕ 加入成員 (週${escapeHtml(raid.day)}可打: ${eligiblePlayers.length}人)</span>
-                        </div>
-
-                        <div class="filter-tabs">
-                            <button type="button" class="filter-tab ${state.role === 'ALL' ? 'active' : ''}" data-action="filter-role" data-raid-id="${rid}" data-role="ALL">全部</button>
-                            <button type="button" class="filter-tab ${state.role === 'D' ? 'active-d' : ''}" data-action="filter-role" data-raid-id="${rid}" data-role="D">只看輸出 (D)</button>
-                            <button type="button" class="filter-tab ${state.role === 'S' ? 'active-s' : ''}" data-action="filter-role" data-raid-id="${rid}" data-role="S">只看輔助 (S)</button>
-                        </div>
-
-                        <div class="player-select-row">
-                            <input type="text" id="search_player_${rid}" data-action="search" data-raid-id="${rid}" placeholder="🔍 搜玩家..." value="${escapeHtml(state.search)}" style="width: 105px; padding: 6px 8px; font-size: 0.82rem;">
-                            <select data-action="select-player" data-raid-id="${rid}" style="flex: 1; padding: 6px 8px; font-size: 0.85rem;">
-                                <option value="">-- 請先選擇玩家 (${eligiblePlayers.length}位) --</option>
-            `;
-
-            eligiblePlayers.forEach(p => {
+            const optionsHtml = eligiblePlayers.map(p => {
                 const avail = toArray(p.characters).filter(c => isCharAvailableForRaid(p.name, c, raid.name));
                 const remD = avail.filter(c => c.role === 'D').length;
                 const remS = avail.filter(c => c.role === 'S').length;
                 const selectedAttr = currentSelectedPlayerObj && currentSelectedPlayerObj.name === p.name ? 'selected' : '';
-                html += `<option value="${escapeHtml(p.name)}" ${selectedAttr}>${escapeHtml(p.name)} (${escapeHtml(p.schedule[raid.day])}) [剩${remD}D/${remS}S]</option>`;
-            });
+                return `<option value="${escapeHtml(p.name)}" ${selectedAttr}>${escapeHtml(p.name)} (${escapeHtml(p.schedule[raid.day])}) [剩${remD}D/${remS}S]</option>`;
+            }).join('');
 
-            html += `
-                            </select>
-                        </div>
-            `;
-
+            let pickerHtml = '';
             if (currentSelectedPlayerObj) {
                 const pName = currentSelectedPlayerObj.name;
                 const availableChars = toArray(currentSelectedPlayerObj.characters)
                     .filter(c => isCharAvailableForRaid(pName, c, raid.name) && (state.role === 'ALL' || c.role === state.role))
                     .sort((a, b) => (b.cp || 0) - (a.cp || 0));
 
-                html += `
-                    <div style="font-size:0.75rem; color:var(--text-sub); margin-top:2px;">
-                        點擊【${escapeHtml(pName)}】的角色直接入團：
-                    </div>
+                pickerHtml = `
+                    <div class="picker-hint">點擊【${escapeHtml(pName)}】的角色直接入團：</div>
                     <div class="char-picker-grid">
+                        ${availableChars.map(c => {
+                            const roleClass = c.role === 'D' ? 'role-d' : 'role-s';
+                            const badgeClass = c.role === 'D' ? 'badge-d' : 'badge-s';
+                            const remSlots = MAX_RAIDS_PER_CHAR - getUsedRaids(pName, c).length;
+                            return `
+                                <button type="button" class="char-pick-btn ${roleClass}" data-action="add-char" data-raid-id="${rid}" data-player="${escapeHtml(pName)}" data-char-id="${escapeHtml(c.id)}">
+                                    <div class="char-pick-top">
+                                        <span>${escapeHtml(c.job)}</span>
+                                        <span class="badge ${badgeClass}">${escapeHtml(c.role)}</span>
+                                    </div>
+                                    <div class="char-pick-cp num">${escapeHtml(c.cp)} CP</div>
+                                    <div class="char-pick-sub">剩 ${remSlots}/${MAX_RAIDS_PER_CHAR} 場</div>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
                 `;
-
-                availableChars.forEach(c => {
-                    const roleClass = c.role === 'D' ? 'role-d' : 'role-s';
-                    const badgeClass = c.role === 'D' ? 'badge-d' : 'badge-s';
-                    const remSlots = MAX_RAIDS_PER_CHAR - getUsedRaids(pName, c).length;
-                    html += `
-                        <button type="button" class="char-pick-btn ${roleClass}" data-action="add-char" data-raid-id="${rid}" data-player="${escapeHtml(pName)}" data-char-id="${escapeHtml(c.id)}">
-                            <div class="char-pick-top">
-                                <span>${escapeHtml(c.job)}</span>
-                                <span class="badge ${badgeClass}">${escapeHtml(c.role)}</span>
-                            </div>
-                            <div class="char-pick-cp">⚔️ ${escapeHtml(c.cp)} CP</div>
-                            <div class="char-pick-sub">剩 ${remSlots}/${MAX_RAIDS_PER_CHAR} 場</div>
-                        </button>
-                    `;
-                });
-
-                html += `</div>`;
             }
 
-            html += `
+            const addBoxHtml = isFull ? '' : `
+                <div class="add-player-box">
+                    <div class="add-player-title">加入成員（週${escapeHtml(raid.day)} 可打：${eligiblePlayers.length} 人）</div>
+
+                    <div class="filter-tabs">
+                        <button type="button" class="filter-tab ${state.role === 'ALL' ? 'active' : ''}" data-action="filter-role" data-raid-id="${rid}" data-role="ALL">全部</button>
+                        <button type="button" class="filter-tab ${state.role === 'D' ? 'active-d' : ''}" data-action="filter-role" data-raid-id="${rid}" data-role="D">只看輸出 (D)</button>
+                        <button type="button" class="filter-tab ${state.role === 'S' ? 'active-s' : ''}" data-action="filter-role" data-raid-id="${rid}" data-role="S">只看輔助 (S)</button>
                     </div>
+
+                    <div class="player-select-row">
+                        <input type="text" id="search_player_${rid}" data-action="search" data-raid-id="${rid}" placeholder="搜尋玩家" value="${escapeHtml(state.search)}">
+                        <select data-action="select-player" data-raid-id="${rid}">
+                            <option value="">選擇玩家（${eligiblePlayers.length} 位）</option>
+                            ${optionsHtml}
+                        </select>
+                    </div>
+                    ${pickerHtml}
                 </div>
             `;
-        });
 
-        container.innerHTML = html;
+            return `
+                <div class="raid-card ${isFull ? 'is-full' : ''}">
+                    <div class="raid-card-header">
+                        <div>
+                            <div class="raid-title">${escapeHtml(raid.name)}</div>
+                            <div class="raid-meta">週${escapeHtml(raid.day)} · ${escapeHtml(raid.time)}</div>
+                        </div>
+                        <div class="raid-actions">
+                            <button class="btn btn-secondary btn-sm" data-action="edit-raid" data-raid-id="${rid}">編輯</button>
+                            <button class="btn btn-danger btn-sm" data-action="delete-raid" data-raid-id="${rid}">刪除</button>
+                        </div>
+                    </div>
+
+                    ${raid.note ? `<div class="raid-note">${escapeHtml(raid.note)}</div>` : ''}
+
+                    <div>
+                        <div class="raid-stats">
+                            <span class="stat-d">D <b class="num">${countD}</b></span>
+                            <span class="sep">·</span>
+                            <span class="stat-s">S <b class="num">${countS}</b></span>
+                            ${totalCount > 0 ? `<span class="sep">·</span><span>均戰 <b class="num" style="color: var(--gold); font-weight: 500;">${avgCP.toLocaleString()}</b></span>` : ''}
+                            <span class="num" style="margin-left: auto; color: ${isFull ? 'var(--success)' : 'var(--gold)'};">${totalCount} / ${MAX_RAID_MEMBERS}</span>
+                        </div>
+                        <div class="raid-progress" style="margin-top: 6px;"><span style="width: ${Math.round(totalCount / MAX_RAID_MEMBERS * 100)}%;"></span></div>
+                    </div>
+
+                    <div class="party-grid">
+                        <div>
+                            <div class="party-label">第一隊</div>
+                            <div class="party-seats">${party1}</div>
+                        </div>
+                        <div>
+                            <div class="party-label">第二隊</div>
+                            <div class="party-seats">${party2}</div>
+                        </div>
+                    </div>
+
+                    ${addBoxHtml}
+                </div>
+            `;
+        }).join('');
     }
 </script>
 

@@ -5,289 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>失落的方舟 副本排團系統</title>
     <link rel="icon" href="favicon.png" type="image/png">
-    <style>
-        :root {
-            --bg-color: #0f172a;
-            --card-bg: #1e293b;
-            --card-border: #334155;
-            --primary: #3b82f6;
-            --primary-hover: #2563eb;
-            --accent-d: #ef4444;
-            --accent-s: #10b981;
-            --accent-cp: #f59e0b;
-            --text-main: #f8fafc;
-            --text-sub: #94a3b8;
-        }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-main);
-            margin: 0;
-            padding: 20px 10px;
-        }
-
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-        }
-
-        header {
-            text-align: center;
-            margin-bottom: 20px;
-        }
-
-        header h1 {
-            font-size: 1.8rem;
-            color: #60a5fa;
-            margin-bottom: 8px;
-        }
-
-        .header-nav-btn {
-            display: inline-block;
-            margin-top: 6px;
-            background: #10b981;
-            color: white;
-            padding: 8px 16px;
-            border-radius: 6px;
-            text-decoration: none;
-            font-weight: bold;
-            font-size: 0.9rem;
-            transition: background 0.2s;
-        }
-        .header-nav-btn:hover { background: #059669; }
-
-        .card {
-            background-color: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 12px;
-            padding: 20px;
-            margin-bottom: 20px;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-        }
-
-        .card-header-flex {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--card-border);
-            padding-bottom: 8px;
-            margin-bottom: 16px;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-
-        .card h2 {
-            font-size: 1.2rem;
-            margin: 0;
-            color: #93c5fd;
-        }
-
-        .form-row {
-            display: flex;
-            gap: 12px;
-            margin-bottom: 12px;
-            flex-wrap: wrap;
-        }
-
-        .form-group {
-            flex: 1;
-            min-width: 140px;
-        }
-
-        label {
-            display: block;
-            font-size: 0.85rem;
-            font-weight: 600;
-            margin-bottom: 5px;
-            color: var(--text-main);
-        }
-
-        input[type="text"], input[type="number"], textarea {
-            width: 100%;
-            padding: 8px 10px;
-            background-color: #0f172a;
-            border: 1px solid var(--card-border);
-            border-radius: 6px;
-            color: #fff;
-            box-sizing: border-box;
-            font-size: 0.9rem;
-        }
-
-        .char-inputs-wrapper {
-            background: #0f172a;
-            border: 1px dashed var(--card-border);
-            border-radius: 8px;
-            padding: 12px;
-            margin-bottom: 15px;
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 10px;
-        }
-
-        .char-input-card {
-            background: #131d31;
-            border: 1px solid var(--card-border);
-            border-radius: 6px;
-            padding: 8px 10px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .days-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-            gap: 8px;
-            margin-bottom: 15px;
-        }
-
-        .day-card {
-            background: #0f172a;
-            border: 1px solid var(--card-border);
-            border-radius: 8px;
-            padding: 8px;
-        }
-
-        .allday-box {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            font-size: 0.75rem;
-            color: #cbd5e1;
-            margin-top: 4px;
-            cursor: pointer;
-        }
-
-        .btn {
-            padding: 8px 16px;
-            border-radius: 6px;
-            border: none;
-            font-weight: bold;
-            font-size: 0.9rem;
-            cursor: pointer;
-        }
-        .btn-primary { background-color: var(--primary); color: white; }
-        .btn-primary:hover { background-color: var(--primary-hover); }
-        .btn-danger { background-color: #dc2626; color: white; }
-        .btn-danger:hover { background-color: #b91c1c; }
-        .btn-warning { background-color: #f59e0b; color: white; }
-        .btn-warning:hover { background-color: #d97706; }
-        .btn-secondary { background-color: #64748b; color: white; }
-        .btn-secondary:hover { background-color: #475569; }
-        .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
-
-        .badge {
-            padding: 2px 6px;
-            border-radius: 4px;
-            font-size: 0.75rem;
-            font-weight: bold;
-            white-space: nowrap;
-        }
-        .badge-d { background: rgba(239, 68, 68, 0.2); color: var(--accent-d); border: 1px solid var(--accent-d); }
-        .badge-s { background: rgba(16, 185, 129, 0.2); color: var(--accent-s); border: 1px solid var(--accent-s); }
-        .badge-cp { background: rgba(245, 158, 11, 0.2); color: var(--accent-cp); border: 1px solid var(--accent-cp); }
-        .badge-used { background: rgba(100, 116, 139, 0.2); color: #94a3b8; border: 1px solid #475569; text-decoration: line-through; }
-
-        .board-container {
-            display: flex;
-            gap: 12px;
-            overflow-x: auto;
-            padding-bottom: 10px;
-        }
-
-        .board-column {
-            flex: 1;
-            min-width: 190px;
-            background: #0f172a;
-            border: 1px solid var(--card-border);
-            border-radius: 8px;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .board-column-header {
-            background: #1e293b;
-            padding: 10px;
-            border-bottom: 1px solid var(--card-border);
-            text-align: center;
-            border-radius: 8px 8px 0 0;
-        }
-
-        .board-column-header .day-title {
-            font-size: 1.1rem;
-            font-weight: bold;
-            color: #f1f5f9;
-        }
-
-        .board-player-list {
-            padding: 8px;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            flex: 1;
-        }
-
-        .board-player-card {
-            background: #131d31;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 6px;
-            padding: 8px 10px;
-        }
-
-        .board-player-name {
-            font-size: 0.9rem;
-            font-weight: bold;
-            color: #f8fafc;
-            margin-bottom: 2px;
-        }
-
-        .board-player-time {
-            font-size: 0.75rem;
-            color: #60a5fa;
-            margin-bottom: 6px;
-        }
-
-        .player-item {
-            background: #0f172a;
-            border: 1px solid var(--card-border);
-            border-radius: 8px;
-            padding: 12px 14px;
-            margin-bottom: 8px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-
-        .player-note-box {
-            display: block;
-            margin-top: 6px;
-            padding: 6px 10px;
-            background: rgba(245, 158, 11, 0.14);
-            border-left: 3px solid #f59e0b;
-            border-radius: 4px;
-            color: #fde68a;
-            font-size: 0.85rem;
-            font-weight: 500;
-        }
-
-        footer {
-            text-align: center;
-            margin-top: 30px;
-            color: var(--text-sub);
-            font-size: 0.85rem;
-        }
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
+<header class="site-header">
+    <div class="site-header-inner">
+        <a class="brand" href="index.html">
+            <img class="brand-emblem" src="favicon.png" alt="">
+            <span class="brand-title">失落的方舟 副本排團</span>
+            <span class="group-chip" id="groupChip">team1</span>
+        </a>
+        <nav class="nav-tabs" aria-label="頁面切換">
+            <a class="nav-tab active" href="index.html" aria-current="page">報名登記</a>
+            <a class="nav-tab" href="pageB.html">排團控制台</a>
+        </nav>
+    </div>
+</header>
+
 <div class="container">
-    <header>
-        <h1 id="pageMainTitle">失落的方舟 副本排團系統</h1>
-        <a href="pageB.html" class="header-nav-btn">前往排團控制台 🚀</a>
-    </header>
 
     <!-- 玩家報名/修改表單 -->
     <div class="card">
@@ -300,34 +39,34 @@
                     <label for="playerName">玩家名稱 / Discord ID</label>
                     <input type="text" id="playerName" placeholder="例如：Rnini是給" maxlength="40" required>
                 </div>
-                <div class="form-group" style="max-width: 140px;">
-                    <label for="dCount">總輸出角色 (D)</label>
+                <div class="form-group compact" style="max-width: 140px;">
+                    <label for="dCount">輸出角色數 (D)</label>
                     <input type="number" id="dCount" min="0" max="12" value="0" required onchange="generateCharacterInputs()" oninput="generateCharacterInputs()">
                 </div>
-                <div class="form-group" style="max-width: 140px;">
-                    <label for="sCount">總輔助角色 (S)</label>
+                <div class="form-group compact" style="max-width: 140px;">
+                    <label for="sCount">輔助角色數 (S)</label>
                     <input type="number" id="sCount" min="0" max="12" value="0" required onchange="generateCharacterInputs()" oninput="generateCharacterInputs()">
                 </div>
             </div>
 
             <!-- 動態產生的角色明細區塊 -->
             <div id="charDetailsSection" style="display: none;">
-                <label>請填寫各角色對應的【職業名稱】與【戰力 (CP)】（僅修改戰力不會退團）</label>
+                <label>各角色的職業與戰力（只改戰力不會退團）</label>
                 <div class="char-inputs-wrapper" id="charInputsContainer"></div>
             </div>
 
             <div class="form-group">
-                <label>可進行副本時間 (可勾選 All Day 或填寫時間)</label>
+                <label>可出團時間（勾選日期後填寫時段，或勾 All Day）</label>
                 <div class="days-grid" id="daysContainer"></div>
             </div>
 
-            <div class="form-group" style="margin-bottom: 12px;">
+            <div class="form-group" style="margin-bottom: 14px;">
                 <label for="note">備註</label>
                 <textarea id="note" rows="1" placeholder="例如：有小隻6寶龍務必備註."></textarea>
             </div>
 
-            <div style="display: flex; gap: 10px;">
-                <button type="submit" class="btn btn-primary" id="btnSubmit" style="flex: 1;">儲存 / 更新資料至雲端</button>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="btnSubmit">儲存 / 更新資料至雲端</button>
                 <button type="button" class="btn btn-danger" id="btnClearData">清空本團雲端資料</button>
             </div>
         </form>
@@ -336,8 +75,7 @@
     <!-- 橫向日期名單 -->
     <div class="card">
         <div class="card-header-flex">
-            <h2>📅 可行時間玩家名單</h2>
-            <a href="pageB.html" class="btn btn-primary btn-sm" style="background-color: #10b981; text-decoration: none;">前往排團 ➔</a>
+            <h2>可行時間玩家名單</h2>
         </div>
         <div class="board-container" id="timeBoardContainer"></div>
     </div>
@@ -345,14 +83,14 @@
     <!-- 玩家資料列表 -->
     <div class="card">
         <div class="card-header-flex">
-            <h2>⚙️ 已登記玩家與角色戰力總覽</h2>
+            <h2>已登記玩家與角色戰力總覽</h2>
         </div>
         <div id="playerList"></div>
     </div>
 
     <footer>
-        <div style="margin-bottom: 8px;">© 2026 作者: 黃老哥 | 當前版本：v0.8 </div>
-        <div style="font-size: 11px; opacity: 0.7;">LostARK Raid system All Rights Reserved.</div>
+        <div>© 2026 作者: 黃老哥 | 當前版本：v0.9</div>
+        <div class="footer-sub">LostARK Raid system All Rights Reserved.</div>
     </footer>
 </div>
 
@@ -360,19 +98,18 @@
 <script type="module">
     import { ref, set, onValue, remove, push } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
     import {
-        db, MAX_RAIDS_PER_CHAR, DAYS, currentGroupLabel, groupPath, rewriteGroupLinks,
+        db, MAX_RAIDS_PER_CHAR, DAYS, currentGroupLabel, groupPath, initHeader, toast,
         escapeHtml, encodeKey, toArray, normalizeRaids, buildCharUsage, getCharUsage,
         removePlayerFromAllRaids, clearAllRaidMembers
     } from './js/common.js';
 
-    document.title = `[${currentGroupLabel}] 失落的方舟 副本排團系統`;
-    document.getElementById('pageMainTitle').innerText = `失落的方舟 副本排團系統（${currentGroupLabel}）`;
-    rewriteGroupLinks();
+    initHeader('失落的方舟 副本排團系統');
 
     const MAX_NAME_LENGTH = 40;
     const playersRef = ref(db, groupPath('players'));
     const raidsRef = ref(db, groupPath('raids'));
     const daysArr = DAYS;
+    const TODAY = ['日', '一', '二', '三', '四', '五', '六'][new Date().getDay()];
 
     let globalPlayers = [];      // 每筆附帶 _key（實際的 DB key，相容舊資料）
     let charUsage = new Map();   // 由 raids 推算的角色已排場次（唯一資料來源）
@@ -420,9 +157,9 @@
 
         const renderCard = (role, i, saved) => `
             <div class="char-input-card" data-role="${role}" data-id="${escapeHtml(saved.id || '')}">
-                <span class="badge ${role === 'D' ? 'badge-d' : 'badge-s'}">${role}${i + 1}</span>
+                <span class="slot-label">${role}${i + 1}</span>
                 <input type="text" class="char-job" placeholder="職業 (例:${role === 'D' ? '武神' : '詩人'})" value="${escapeHtml(saved.job ?? '')}" required style="flex: 1.2;">
-                <input type="number" class="char-cp" placeholder="戰力 CP" min="0" value="${escapeHtml(saved.cp ?? '')}" required style="flex: 1;">
+                <input type="number" class="char-cp num" placeholder="戰力 CP" min="0" value="${escapeHtml(saved.cp ?? '')}" required style="flex: 1;">
             </div>
         `;
 
@@ -435,21 +172,18 @@
 
     function renderDayInputs() {
         const container = document.getElementById('daysContainer');
-        container.innerHTML = '';
-        daysArr.forEach(day => {
-            container.innerHTML += `
-                <div class="day-card" id="card_${day}">
-                    <div style="display:flex; align-items:center; gap:4px; font-weight:bold; margin-bottom:4px;">
-                        <input type="checkbox" id="chk_${day}" onchange="toggleDay('${day}')">
-                        <span>週${day}</span>
-                    </div>
-                    <input type="text" id="time_${day}" placeholder="20:00-24:00" disabled style="font-size:0.8rem; padding:4px;">
-                    <label class="allday-box">
-                        <input type="checkbox" id="allday_${day}" disabled onchange="toggleAllDay('${day}')"> All Day
-                    </label>
-                </div>
-            `;
-        });
+        container.innerHTML = daysArr.map(day => `
+            <div class="day-card ${day === TODAY ? 'is-today' : ''}" id="card_${day}">
+                <label class="day-card-head">
+                    <input type="checkbox" id="chk_${day}" onchange="toggleDay('${day}')">
+                    <span>週${day}</span>
+                </label>
+                <input type="text" id="time_${day}" placeholder="20:00-24:00" disabled>
+                <label class="allday-box">
+                    <input type="checkbox" id="allday_${day}" disabled onchange="toggleAllDay('${day}')"> All Day
+                </label>
+            </div>
+        `).join('');
     }
 
     window.toggleDay = function(day) {
@@ -457,6 +191,7 @@
         const timeInput = document.getElementById(`time_${day}`);
         const allDayChk = document.getElementById(`allday_${day}`);
 
+        document.getElementById(`card_${day}`).classList.toggle('is-checked', isChecked);
         allDayChk.disabled = !isChecked;
         if (!isChecked) {
             allDayChk.checked = false;
@@ -464,6 +199,7 @@
             timeInput.value = '';
         } else {
             timeInput.disabled = allDayChk.checked;
+            if (!allDayChk.checked) timeInput.focus();
         }
     };
 
@@ -524,7 +260,7 @@
 
         if (!name) return;
         if (name.length > MAX_NAME_LENGTH) {
-            alert(`玩家名稱請勿超過 ${MAX_NAME_LENGTH} 個字。`);
+            toast(`玩家名稱請勿超過 ${MAX_NAME_LENGTH} 個字。`, 'warning');
             return;
         }
 
@@ -549,7 +285,7 @@
             }
             if (matchedOld?.id) usedOldIds.add(matchedOld.id);
 
-            // #5：只存角色本身資料，已排場次改由 raids 推算，不再寫 usedRaids / used
+            // 只存角色本身資料，已排場次由 raids 推算
             draftChars.push({
                 id: matchedOld?.id || `${role}_${idx}_${Date.now()}`,
                 role,
@@ -573,6 +309,7 @@
 
         try {
             let message;
+            let type = 'success';
 
             if (existingPlayer) {
                 if (hasCharacterStructureChanged(oldChars, draftChars)) {
@@ -581,21 +318,20 @@
                     if (removedRaidNames.length > 0) {
                         await pushNotification(name, removedRaidNames,
                             `${name} 修改了角色配置，已自動退出：${removedRaidNames.join('、')}`);
-                        message = `⚠️ 偵測到角色變動：已自動退出 ${removedRaidNames.length} 個副本團（${removedRaidNames.join('、')}），並已通知團長。`;
+                        message = `偵測到角色變動：已自動退出 ${removedRaidNames.length} 個副本團\n${removedRaidNames.join('、')}\n已通知團長。`;
+                        type = 'warning';
                     } else {
-                        message = '✅ 角色配置與個人資訊已更新！';
+                        message = '角色配置與個人資訊已更新';
                     }
                 } else {
-                    // 只改戰力：副本卡顯示時會讀最新戰力，不需要回寫 raids
-                    message = '✅ 戰力與資訊已更新（已排團成員保留，不會退團）！';
+                    message = '戰力與資訊已更新（已排的團保留）';
                 }
             } else {
-                message = `🎉 [${currentGroupLabel}] 報名登記成功！`;
+                message = `[${currentGroupLabel}] 報名登記完成`;
             }
 
-            // #1：舊玩家沿用原本的 key；新玩家用編碼後的名稱當 key
+            // 舊玩家沿用原本的 key；新玩家用編碼後的名稱當 key
             const playerKey = existingPlayer?._key || encodeKey(name);
-            // #5：不再寫 remD / remS（由 raids 推算）
             await set(ref(db, groupPath(`players/${playerKey}`)), {
                 name,
                 totalD: dCount,
@@ -605,11 +341,11 @@
                 note
             });
 
-            alert(message);
+            toast(message, type);
             resetForm();
         } catch (err) {
             console.error(err);
-            alert(`❌ 儲存失敗：${err.message || err}`);
+            toast(`儲存失敗：${err.message || err}`, 'error');
         } finally {
             isSubmitting = false;
             btnSubmit.disabled = false;
@@ -644,12 +380,12 @@
             });
         }
 
-        document.getElementById('formTitle').innerText = `✏️ 正在修改【${player.name}】的資料`;
+        document.getElementById('formTitle').innerText = `正在修改【${player.name}】的資料`;
         document.getElementById('btnSubmit').innerText = '確認修改（僅改戰力不退團）';
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    // #4：刪除玩家時一併從所有副本卡移除
+    // 刪除玩家時一併從所有副本卡移除
     async function deletePlayer(name) {
         const player = globalPlayers.find(p => p.name === name);
         if (!player) return;
@@ -662,13 +398,14 @@
                 await pushNotification(name, removedRaidNames,
                     `${name} 已被刪除，已自動退出：${removedRaidNames.join('、')}`);
             }
+            toast(`已刪除 ${name}`, 'success');
         } catch (err) {
             console.error(err);
-            alert(`❌ 刪除失敗：${err.message || err}`);
+            toast(`刪除失敗：${err.message || err}`, 'error');
         }
     }
 
-    // #2：用事件委派取代 inline onclick（避免名稱含引號時壞掉或被注入）
+    // 事件委派（不在 inline onclick 帶入使用者資料）
     document.getElementById('playerList').addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-action]');
         if (!btn) return;
@@ -677,16 +414,17 @@
         else if (btn.dataset.action === 'delete') deletePlayer(name);
     });
 
-    // #4：清空玩家資料時，副本卡內的成員也一併清空
+    // 清空玩家資料時，副本卡內的成員也一併清空
     document.getElementById('btnClearData').addEventListener('click', async () => {
         if (!confirm(`⚠️ 確定要清空【${currentGroupLabel}】雲端所有玩家資料嗎？\n副本卡內的成員也會一併清空（卡片保留，不會影響其他分流）。`)) return;
         try {
             await clearAllRaidMembers();
             await remove(playersRef);
             resetForm();
+            toast(`已清空【${currentGroupLabel}】玩家資料`, 'success');
         } catch (err) {
             console.error(err);
-            alert(`❌ 清空失敗：${err.message || err}`);
+            toast(`清空失敗：${err.message || err}`, 'error');
         }
     });
 
@@ -711,114 +449,105 @@
     function renderBoard(players) {
         const container = document.getElementById('timeBoardContainer');
         if (players.length === 0) {
-            container.innerHTML = `<p style="color: var(--text-sub); text-align: center; width: 100%;">目前【${escapeHtml(currentGroupLabel)}】雲端無報名資料。</p>`;
+            container.innerHTML = `<p class="empty-text">目前【${escapeHtml(currentGroupLabel)}】還沒有人報名，從上方表單開始登記。</p>`;
             return;
         }
 
-        let html = '';
-        daysArr.forEach(day => {
-            const dayPlayers = players.filter(p => p.schedule && p.schedule[day]);
+        container.innerHTML = daysArr.map(day => {
+            const dayPlayers = players
+                .filter(p => p.schedule && p.schedule[day])
+                .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 
-            html += `
-                <div class="board-column">
-                    <div class="board-column-header">
-                        <div class="day-title">週${day}</div>
-                    </div>
-                    <div class="board-player-list">
-            `;
-
-            if (dayPlayers.length === 0) {
-                html += `<div style="text-align:center; color: var(--text-sub); font-size:0.8rem; margin-top:10px;">無人勾選</div>`;
-            } else {
-                dayPlayers.forEach(p => {
+            const listHtml = dayPlayers.length === 0
+                ? `<div class="empty-text" style="padding: 10px 0; font-size: 0.8rem;">無人勾選</div>`
+                : dayPlayers.map(p => {
                     const { remD, remS } = getRemaining(p);
-                    html += `
+                    return `
                         <div class="board-player-card">
                             <div class="board-player-name">${escapeHtml(p.name)}</div>
-                            <div class="board-player-time">🕒 ${escapeHtml(p.schedule[day])}</div>
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+                            <div class="board-player-time">${escapeHtml(p.schedule[day])}</div>
+                            <div class="board-player-foot">
                                 <div style="display:flex; gap:4px;">
-                                    <span class="badge badge-d">${remD}D</span>
-                                    <span class="badge badge-s">${remS}S</span>
+                                    <span class="badge badge-d num">${remD} D</span>
+                                    <span class="badge badge-s num">${remS} S</span>
                                 </div>
-                                ${p.note ? `<span style="font-size:0.75rem; color:#fbbf24; font-weight:bold;" title="${escapeHtml(p.note)}">💬 有備註</span>` : ''}
+                                ${p.note ? `<span class="note-flag" title="${escapeHtml(p.note)}">有備註</span>` : ''}
                             </div>
                         </div>
                     `;
-                });
-            }
+                }).join('');
 
-            html += `
+            return `
+                <div class="board-column ${day === TODAY ? 'is-today' : ''}">
+                    <div class="board-column-header">
+                        <span class="day-title">週${day}</span>
+                        <span class="day-count num">${dayPlayers.length} 人</span>
                     </div>
+                    <div class="board-player-list">${listHtml}</div>
                 </div>
             `;
-        });
-
-        container.innerHTML = html;
+        }).join('');
     }
 
     function renderPlayerList(players) {
         const container = document.getElementById('playerList');
         if (players.length === 0) {
-            container.innerHTML = `<p style="color: var(--text-sub);">目前【${escapeHtml(currentGroupLabel)}】無玩家資料。</p>`;
+            container.innerHTML = `<p class="empty-text">目前【${escapeHtml(currentGroupLabel)}】沒有玩家資料。</p>`;
             return;
         }
 
         const sorted = [...players].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
 
-        let html = '';
-        sorted.forEach(p => {
+        container.innerHTML = sorted.map(p => {
             const scheduleStr = daysArr
                 .filter(day => p.schedule && p.schedule[day])
-                .map(day => `週${day}(${p.schedule[day]})`)
-                .join(', ');
+                .map(day => `週${day} ${p.schedule[day]}`)
+                .join('　');
 
             const chars = getChars(p);
             const { remD, remS } = getRemaining(p);
 
             const charListHtml = chars.map(c => {
-                const roleBadge = c.role === 'D' ? 'badge-d' : 'badge-s';
                 const usedRaids = getUsedRaids(p, c);
                 const remSlots = Math.max(0, MAX_RAIDS_PER_CHAR - usedRaids.length);
                 const isFull = remSlots === 0;
-                const statusText = isFull
-                    ? ` (已滿${MAX_RAIDS_PER_CHAR}場)`
-                    : ` (剩${remSlots}/${MAX_RAIDS_PER_CHAR}場)`;
+                const roleClass = c.role === 'D' ? 'role-d' : 'role-s';
                 const tip = usedRaids.map(u => `週${u.day} ${u.name}`).join('、');
-                return `<span class="badge ${isFull ? 'badge-used' : roleBadge}" ${tip ? `title="已排：${escapeHtml(tip)}"` : ''}>${escapeHtml(c.role)} | ${escapeHtml(c.job)} : ${escapeHtml(c.cp)} CP${statusText}</span>`;
-            }).join(' ');
+                return `
+                    <span class="char-chip ${roleClass} ${isFull ? 'is-full' : ''}" ${tip ? `title="已排：${escapeHtml(tip)}"` : ''}>
+                        <span class="job">${escapeHtml(c.job)}</span>
+                        <span class="cp num">${escapeHtml(c.cp)}</span>
+                        <span class="meta num">${isFull ? '已滿' : `${remSlots}/${MAX_RAIDS_PER_CHAR}`}</span>
+                    </span>`;
+            }).join('');
 
             const noteHtml = p.note
-                ? `<div class="player-note-box">💬 備註：${escapeHtml(p.note)}</div>`
+                ? `<div class="player-note-box">備註：${escapeHtml(p.note)}</div>`
                 : '';
 
-            html += `
+            return `
                 <div class="player-item">
-                    <div style="flex:1; min-width: 280px;">
-                        <div style="font-weight:bold; font-size:1rem; color:#f1f5f9; margin-bottom: 4px;">
-                            ${escapeHtml(p.name)}
-                            <span style="font-size:0.8rem; color:var(--text-sub); font-weight:normal; margin-left:6px;">
-                                (剩餘可用: ${remD}D / ${remS}S)
-                            </span>
+                    <div class="player-main">
+                        <div class="player-name-row">
+                            <span class="player-name">${escapeHtml(p.name)}</span>
+                            <span class="player-remain num">剩餘可用 ${remD} D / ${remS} S</span>
                         </div>
-                        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-                            ${charListHtml || '<span style="color:var(--text-sub); font-size:0.8rem;">無詳細角色資料</span>'}
+                        <div class="player-chars">
+                            ${charListHtml || '<span class="player-remain">無詳細角色資料</span>'}
                         </div>
-                        <div style="font-size:0.82rem; color:#cbd5e1;">
-                            ${scheduleStr ? `📅 ${escapeHtml(scheduleStr)}` : '<span style="color:var(--text-sub);">未勾選時間</span>'}
+                        <div class="player-schedule">
+                            ${scheduleStr ? escapeHtml(scheduleStr) : '<span style="color:var(--text-muted);">未勾選時間</span>'}
                         </div>
                         ${noteHtml}
                     </div>
 
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <button class="btn btn-warning btn-sm" data-action="edit" data-name="${escapeHtml(p.name)}">修改資料與角色</button>
+                    <div class="player-actions">
+                        <button class="btn btn-secondary btn-sm" data-action="edit" data-name="${escapeHtml(p.name)}">修改資料與角色</button>
                         <button class="btn btn-danger btn-sm" data-action="delete" data-name="${escapeHtml(p.name)}">刪除</button>
                     </div>
                 </div>
             `;
-        });
-
-        container.innerHTML = html;
+        }).join('');
     }
 
     renderDayInputs();

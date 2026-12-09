@@ -57,6 +57,44 @@ export function rewriteGroupLinks() {
     });
 }
 
+// 頁首：顯示分流標籤、設定標題、連結帶上 ?group=
+export function initHeader(pageTitle) {
+    document.title = `[${currentGroupLabel}] ${pageTitle}`;
+    const chip = document.getElementById('groupChip');
+    if (chip) chip.textContent = currentGroupLabel;
+    rewriteGroupLinks();
+}
+
+// ===== Toast 提示（取代 alert） =====
+// type: 'info' | 'success' | 'warning' | 'error'
+export function toast(message, type = 'info', duration) {
+    let stack = document.getElementById('toastStack');
+    if (!stack) {
+        stack = document.createElement('div');
+        stack.id = 'toastStack';
+        stack.className = 'toast-stack';
+        stack.setAttribute('role', 'status');
+        stack.setAttribute('aria-live', 'polite');
+        document.body.appendChild(stack);
+    }
+
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = String(message ?? '');
+    stack.appendChild(el);
+
+    const ms = duration ?? (type === 'error' || type === 'warning' ? 5500 : 3200);
+    let closed = false;
+    const close = () => {
+        if (closed) return;
+        closed = true;
+        el.classList.add('leaving');
+        setTimeout(() => el.remove(), 200);
+    };
+    el.addEventListener('click', close);
+    setTimeout(close, ms);
+}
+
 // ===== #2 XSS 防護：所有使用者輸入輸出到 HTML 前都要經過這裡 =====
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function escapeHtml(value) {
@@ -87,12 +125,33 @@ export function getRaidKey(name = '') {
     return cleaned || String(name || '').trim();
 }
 
-// 固定排序：D 在前、S 在後，同職業維持原本相對順序
+// 固定站位：每隊 3D + 1S（1隊 = 座位 1~4，2隊 = 座位 5~8）
+export const PARTY_SIZE = 4;
+export const FIXED_SEAT_TEMPLATE = ['D', 'D', 'D', 'S', 'D', 'D', 'D', 'S'];
+
+// 依固定站位分配 8 個座位，回傳 [{ member } | { need: 'D' | 'S' | '' }]
+// 同職業維持原本相對順序；D 超過 6 或 S 超過 2 時，多出來的人依序補進剩下的空位
+export function assignFixedSeats(members = []) {
+    const seats = FIXED_SEAT_TEMPLATE.map(role => ({ need: role }));
+    const overflow = [];
+
+    members.forEach(m => {
+        const slot = seats.find(s => !s.member && s.need === m.role);
+        if (slot) slot.member = m;
+        else overflow.push(m);
+    });
+    overflow.forEach(m => {
+        const slot = seats.find(s => !s.member);
+        if (slot) slot.member = m;
+        else seats.push({ member: m });
+    });
+
+    return seats.map(s => (s.member ? { member: s.member } : { need: s.need }));
+}
+
+// 固定排序：成員依座位順序排列（不含空位）
 export function sortMembersFixedDS(members = []) {
-    const dList = members.filter(m => m.role === 'D');
-    const sList = members.filter(m => m.role === 'S');
-    const others = members.filter(m => m.role !== 'D' && m.role !== 'S');
-    return [...dList, ...sList, ...others];
+    return assignFixedSeats(members).filter(s => s.member).map(s => s.member);
 }
 
 // raids 快照（物件）→ 陣列，補上 id 並把 members 正規化成陣列
