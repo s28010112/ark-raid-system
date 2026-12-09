@@ -83,7 +83,7 @@
     </div>
 
     <footer>
-        <div>© 2026 作者: 黃老哥 | 當前版本：v0.9</div>
+        <div>© 2026 作者: 黃老哥 | 當前版本：v1.0</div>
         <div class="footer-sub">LostARK Raid system All Rights Reserved.</div>
     </footer>
 
@@ -158,6 +158,15 @@
     let charUsage = new Map();   // 角色已排場次一律由 raids 推算
     const cardFilterState = {};
     let editingMembersDraft = [];
+
+    // ===== 動畫狀態：只對「新出現」的東西播放動畫，避免每次重繪都重播 =====
+    const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raidsLoaded = false;          // 第一次收到 raids 前不追蹤（避免開頁時全部播放）
+    let knownSeatKeys = null;         // 上次畫面上的成員
+    let knownRaidIds = null;          // 上次畫面上的副本卡
+    const prevMemberCounts = new Map();
+    let staggerPickerRaidId = '';     // 剛選了玩家的那張卡，角色按鈕要依序淡入
+    const seatKey = (raidId, m) => `${raidId}\u0000${m.playerName}\u0000${m.charId}`;
 
     const memberKey = m => `${m.playerName}\u0000${m.charId}`;
 
@@ -253,6 +262,7 @@
     });
 
     onValue(raidsRef, (snapshot) => {
+        raidsLoaded = true;
         raidCards = normalizeRaids(snapshot.val());
         charUsage = buildCharUsage(raidCards);
         renderRaidCards();
@@ -458,6 +468,11 @@
             return;
         }
 
+        // 先清掉已選玩家，資料更新時那次重繪就會收起角色按鈕並播放入座動畫；失敗再還原
+        const filterState = getFilterState(raidId);
+        const prevSelected = filterState.selectedPlayer;
+        filterState.selectedPlayer = '';
+
         let errorMsg = '';
         try {
             const result = await runTransaction(raidsRef, raids => {
@@ -514,13 +529,14 @@
             });
 
             if (!result.committed) {
+                filterState.selectedPlayer = prevSelected;
+                renderRaidCards();
                 if (errorMsg) toast(errorMsg, 'warning');
-                return;
             }
-            getFilterState(raidId).selectedPlayer = '';
-            renderRaidCards();
         } catch (err) {
             console.error(err);
+            filterState.selectedPlayer = prevSelected;
+            renderRaidCards();
             toast(`加入失敗：${err.message || err}`, 'error');
         }
     }
@@ -550,7 +566,16 @@
         switch (action) {
             case 'edit-raid': openEditModal(raidId); break;
             case 'delete-raid': deleteRaidCard(raidId); break;
-            case 'remove-member': removeMember(raidId, player, charId); break;
+            case 'remove-member': {
+                const seat = el.closest('.seat');
+                if (seat && !REDUCED_MOTION) {
+                    seat.classList.add('leave');
+                    setTimeout(() => removeMember(raidId, player, charId), 200);
+                } else {
+                    removeMember(raidId, player, charId);
+                }
+                break;
+            }
             case 'filter-role': getFilterState(raidId).role = role; renderRaidCards(); break;
             case 'add-char': addCharToRaid(raidId, player, charId); break;
         }
@@ -560,6 +585,7 @@
         const el = e.target.closest('select[data-action="select-player"]');
         if (!el) return;
         getFilterState(el.dataset.raidId).selectedPlayer = el.value;
+        staggerPickerRaidId = el.dataset.raidId;
         renderRaidCards();
     });
 
@@ -587,18 +613,22 @@
     });
 
     // ===== 繪製副本卡 =====
-    function renderSeat(seat, rid) {
+    function renderSeat(seat, rid, raidId, filterRole) {
         if (!seat.member) {
-            if (seat.need === 'D') return `<div class="seat empty need-d">待補 D</div>`;
-            if (seat.need === 'S') return `<div class="seat empty need-s">待補 S</div>`;
+            const pulse = seat.need && seat.need === filterRole ? 'pulse' : '';
+            if (seat.need === 'D') return `<div class="seat empty need-d ${pulse}">待補 D</div>`;
+            if (seat.need === 'S') return `<div class="seat empty need-s ${pulse}">待補 S</div>`;
             return `<div class="seat empty">空位</div>`;
         }
         const m = seat.member;
         const roleClass = m.role === 'D' ? 'role-d' : 'role-s';
+        const isNew = knownSeatKeys && !knownSeatKeys.has(seatKey(raidId, m));
         return `
-            <div class="seat ${roleClass}">
-                <span class="seat-name">${escapeHtml(m.playerName)}</span>
-                <span class="seat-job">${escapeHtml(m.job || '')}</span>
+            <div class="seat ${roleClass} ${isNew ? 'enter' : ''}" title="${escapeHtml(`${m.playerName}（${m.job || ''}）`)}">
+                <div class="seat-info">
+                    <span class="seat-name">${escapeHtml(m.playerName)}</span>
+                    <span class="seat-job">${escapeHtml(m.job || '')}</span>
+                </div>
                 <span class="seat-cp num">${m.cp || 0}</span>
                 <button class="btn btn-ghost btn-icon" data-action="remove-member" data-raid-id="${rid}" data-player="${escapeHtml(m.playerName)}" data-char-id="${escapeHtml(m.charId)}" aria-label="移除 ${escapeHtml(m.playerName)}">✕</button>
             </div>
@@ -609,6 +639,11 @@
         const container = raidContainer;
         if (raidCards.length === 0) {
             container.innerHTML = `<p class="empty-text">目前【${escapeHtml(currentGroupLabel)}】還沒有副本小卡，從上方建立第一團。</p>`;
+            if (raidsLoaded) {
+                knownSeatKeys = new Set();
+                knownRaidIds = new Set();
+                prevMemberCounts.clear();
+            }
             return;
         }
 
@@ -627,8 +662,14 @@
                 : 0;
 
             const seats = buildSeats(raid, members);
-            const party1 = seats.slice(0, PARTY_SIZE).map(s => renderSeat(s, rid)).join('');
-            const party2 = seats.slice(PARTY_SIZE, MAX_RAID_MEMBERS).map(s => renderSeat(s, rid)).join('');
+            const party1 = seats.slice(0, PARTY_SIZE).map(s => renderSeat(s, rid, raid.id, state.role)).join('');
+            const party2 = seats.slice(PARTY_SIZE, MAX_RAID_MEMBERS).map(s => renderSeat(s, rid, raid.id, state.role)).join('');
+
+            // 動畫：新卡片淡入、剛湊滿 8 人時掃過金光
+            const isNewCard = knownRaidIds && !knownRaidIds.has(raid.id);
+            const prevCount = prevMemberCounts.get(raid.id);
+            const justFilled = knownSeatKeys && prevCount !== undefined && prevCount < MAX_RAID_MEMBERS && isFull;
+            const animateClass = `${isNewCard ? 'card-enter' : ''} ${justFilled ? 'sweep' : ''}`;
 
             const eligiblePlayers = playersData.filter(p => {
                 if (!p.schedule || !p.schedule[raid.day]) return false;
@@ -661,12 +702,12 @@
                 pickerHtml = `
                     <div class="picker-hint">點擊【${escapeHtml(pName)}】的角色直接入團：</div>
                     <div class="char-picker-grid">
-                        ${availableChars.map(c => {
+                        ${availableChars.map((c, i) => {
                             const roleClass = c.role === 'D' ? 'role-d' : 'role-s';
                             const badgeClass = c.role === 'D' ? 'badge-d' : 'badge-s';
                             const remSlots = MAX_RAIDS_PER_CHAR - getUsedRaids(pName, c).length;
                             return `
-                                <button type="button" class="char-pick-btn ${roleClass}" data-action="add-char" data-raid-id="${rid}" data-player="${escapeHtml(pName)}" data-char-id="${escapeHtml(c.id)}">
+                                <button type="button" class="char-pick-btn ${roleClass} ${staggerPickerRaidId === raid.id ? 'stagger' : ''}" style="animation-delay: ${i * 60}ms;" data-action="add-char" data-raid-id="${rid}" data-player="${escapeHtml(pName)}" data-char-id="${escapeHtml(c.id)}">
                                     <div class="char-pick-top">
                                         <span>${escapeHtml(c.job)}</span>
                                         <span class="badge ${badgeClass}">${escapeHtml(c.role)}</span>
@@ -702,7 +743,7 @@
             `;
 
             return `
-                <div class="raid-card ${isFull ? 'is-full' : ''}">
+                <div class="raid-card ${isFull ? 'is-full' : ''} ${animateClass}">
                     <div class="raid-card-header">
                         <div>
                             <div class="raid-title">${escapeHtml(raid.name)}</div>
@@ -742,6 +783,19 @@
                 </div>
             `;
         }).join('');
+
+        // 記錄這次畫面上的狀態，下次只對新出現的成員 / 卡片播放動畫
+        staggerPickerRaidId = '';
+        if (raidsLoaded) {
+            knownSeatKeys = new Set();
+            knownRaidIds = new Set();
+            prevMemberCounts.clear();
+            raidCards.forEach(r => {
+                knownRaidIds.add(r.id);
+                prevMemberCounts.set(r.id, r.members.length);
+                r.members.forEach(m => knownSeatKeys.add(seatKey(r.id, m)));
+            });
+        }
     }
 </script>
 

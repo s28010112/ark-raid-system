@@ -634,7 +634,7 @@ footer .footer-sub { font-size: 11px; opacity: 0.7; margin-top: 6px; }
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 30px;
+    min-height: 40px;
     padding: 4px 6px 4px 8px;
     background: var(--card-3);
     border-left: 3px solid var(--line-strong);
@@ -642,8 +642,9 @@ footer .footer-sub { font-size: 11px; opacity: 0.7; margin-top: 6px; }
 }
 .seat.role-d { border-left-color: var(--d); }
 .seat.role-s { border-left-color: var(--s); }
-.seat-name { color: var(--text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.seat-job { color: var(--text-muted); font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
+.seat-info { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
+.seat-name { color: var(--text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat-job { color: var(--text-muted); font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seat-cp { margin-left: auto; color: var(--gold); font-size: 0.78rem; flex-shrink: 0; }
 .seat .btn-ghost { flex-shrink: 0; opacity: 0.45; }
 .seat:hover .btn-ghost { opacity: 1; }
@@ -814,8 +815,83 @@ footer .footer-sub { font-size: 11px; opacity: 0.7; margin-top: 6px; }
 
     .raid-cards-grid { grid-template-columns: 1fr; }
     .seat .btn-ghost { opacity: 1; }
-    .seat-job { display: none; }
     .player-actions { width: 100%; }
     .player-actions .btn { flex: 1; }
     .toast-stack { right: 10px; left: 10px; bottom: 10px; max-width: none; }
+}
+
+/* ===== 排團控制台：戰力底色 ===== */
+.seat-cp,
+.char-pick-cp,
+.edit-order-info .cp {
+    background: var(--gold-bg-strong);
+    border: 1px solid var(--line-gold);
+    color: var(--gold);
+    border-radius: 4px;
+    padding: 0 6px;
+    font-weight: 500;
+    line-height: 1.55;
+}
+.char-pick-cp { align-self: flex-start; }
+.seat-cp { font-size: 0.76rem; padding: 0 5px; }
+
+/* =====================================================
+   動畫（排團控制台）
+   ===================================================== */
+.raid-card { position: relative; overflow: hidden; }
+
+/* 新加入的成員：從左滑入並帶金色閃光 */
+.seat.enter { animation: seat-enter 0.6s ease-out; }
+@keyframes seat-enter {
+    0%   { opacity: 0; transform: translateX(-8px); background: rgba(226, 194, 117, 0.5); }
+    55%  { opacity: 1; background: rgba(226, 194, 117, 0.22); }
+    100% { opacity: 1; transform: none; background: var(--card-3); }
+}
+
+/* 移除成員：淡出 */
+.seat.leave { animation: seat-leave 0.2s ease-in forwards; pointer-events: none; }
+@keyframes seat-leave { to { opacity: 0; transform: translateX(10px); } }
+
+/* 篩選 D / S 時，對應的空位閃爍提示 */
+.seat.empty.pulse { animation: seat-pulse 1.4s ease-in-out infinite; }
+@keyframes seat-pulse {
+    50% { border-top-color: var(--gold-strong); border-right-color: var(--gold-strong); border-bottom-color: var(--gold-strong); color: var(--gold); }
+}
+
+/* 湊滿 8 人：卡片掃過一道金光 */
+.raid-card.sweep::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -40%;
+    width: 40%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(226, 194, 117, 0.2), transparent);
+    animation: card-sweep 1s ease-out forwards;
+    pointer-events: none;
+}
+@keyframes card-sweep { to { left: 110%; } }
+
+/* 新建立的副本卡：從下方淡入 */
+.raid-card.card-enter { animation: card-enter 0.5s ease-out; }
+@keyframes card-enter {
+    0%   { opacity: 0; transform: translateY(10px); border-color: var(--gold); }
+    100% { opacity: 1; transform: none; }
+}
+
+/* 選好玩家後，角色按鈕依序淡入 */
+.char-pick-btn.stagger { animation: pick-in 0.3s ease-out backwards; }
+@keyframes pick-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: none; }
+}
+.char-pick-btn:active { transform: scale(0.96); }
+
+/* 系統開啟「減少動態效果」時關閉所有動畫 */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+    .raid-card.sweep::after { display: none; }
 }
