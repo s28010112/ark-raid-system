@@ -145,10 +145,13 @@
     import {
         db, MAX_RAIDS_PER_CHAR, MAX_RAID_MEMBERS, currentGroupLabel, groupPath, initHeader, toast,
         escapeHtml, toArray, getRaidKey, sortMembersFixedDS, assignFixedSeats, PARTY_SIZE,
-        normalizeRaids, buildCharUsage, getCharUsage
+        normalizeRaids, buildCharUsage, getCharUsage, ensureAccess, requireLeader
     } from './js/common.js';
 
     initHeader('副本排團控制台');
+
+    // 背景匿名登入（使用者看不到），完成後才讀取資料
+    await ensureAccess();
 
     const raidsRef = ref(db, groupPath('raids'));
     const raidContainer = document.getElementById('raidCardsContainer');
@@ -220,7 +223,7 @@
                 .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
             : [];
         renderNotifications();
-    });
+    }, err => console.error('notifications', err));
 
     function renderNotifications() {
         const card = document.getElementById('notificationsCard');
@@ -259,14 +262,14 @@
         const data = snapshot.val() || {};
         playersData = Object.values(data).filter(p => p && typeof p === 'object' && p.name);
         renderRaidCards();
-    });
+    }, err => console.error('players', err));
 
     onValue(raidsRef, (snapshot) => {
         raidsLoaded = true;
         raidCards = normalizeRaids(snapshot.val());
         charUsage = buildCharUsage(raidCards);
         renderRaidCards();
-    });
+    }, err => console.error('raids', err));
 
     // ===== 建立副本 =====
     document.getElementById('createRaidForm').addEventListener('submit', (e) => {
@@ -314,7 +317,7 @@
             const pos = seatIndexes[idx];
             const partyLabel = pos < PARTY_SIZE ? '1隊' : '2隊';
             return `
-                <div class="edit-order-item ${roleClass} ${idx === firstParty2 && idx > 0 ? 'party-break' : ''}">
+                <div class="edit-order-item ${roleClass} ${idx === firstParty2 && idx > 0 ? 'party-break' : ''}" data-key="${escapeHtml(orderItemKey(m))}">
                     <span class="edit-order-pos num">${partyLabel} #${pos + 1}</span>
                     <div class="edit-order-info">
                         <span>${escapeHtml(m.playerName)} <span class="job">${escapeHtml(latest.job)}</span></span>
@@ -329,20 +332,51 @@
         }).join('');
     }
 
+    // 站位調整動畫（FLIP）：記下每列原本的位置 → 重繪 → 從舊位置滑到新位置；被移動的那位閃一下金光
+    const orderItemKey = m => `${m.playerName}|${m.charId}`;
+
+    function animateOrderChange(mutate, movedKey = '') {
+        const listEl = document.getElementById('editOrderList');
+        const before = new Map();
+        listEl.querySelectorAll('.edit-order-item').forEach(el => {
+            before.set(el.dataset.key, el.getBoundingClientRect().top);
+        });
+
+        mutate();
+        renderEditOrderList();
+        if (REDUCED_MOTION) return;
+
+        listEl.querySelectorAll('.edit-order-item').forEach(el => {
+            const prevTop = before.get(el.dataset.key);
+            if (prevTop === undefined) return;
+            const dy = prevTop - el.getBoundingClientRect().top;
+            if (Math.abs(dy) > 0.5) {
+                el.animate(
+                    [{ transform: `translateY(${dy}px)` }, { transform: 'none' }],
+                    { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+                );
+            }
+            if (movedKey && el.dataset.key === movedKey) el.classList.add('moved');
+        });
+    }
+
     window.moveEditMember = function(index, direction) {
         const targetIdx = index + direction;
         if (targetIdx < 0 || targetIdx >= editingMembersDraft.length) return;
-        const temp = editingMembersDraft[index];
-        editingMembersDraft[index] = editingMembersDraft[targetIdx];
-        editingMembersDraft[targetIdx] = temp;
-        document.getElementById('editRaidForm').dataset.orderMode = 'custom';
-        renderEditOrderList();
+        const movedKey = orderItemKey(editingMembersDraft[index]);
+        animateOrderChange(() => {
+            const temp = editingMembersDraft[index];
+            editingMembersDraft[index] = editingMembersDraft[targetIdx];
+            editingMembersDraft[targetIdx] = temp;
+            document.getElementById('editRaidForm').dataset.orderMode = 'custom';
+        }, movedKey);
     };
 
     window.applyFixedDSOrderInModal = function() {
-        editingMembersDraft = sortMembersFixedDS(editingMembersDraft);
-        document.getElementById('editRaidForm').dataset.orderMode = 'fixed';
-        renderEditOrderList();
+        animateOrderChange(() => {
+            editingMembersDraft = sortMembersFixedDS(editingMembersDraft);
+            document.getElementById('editRaidForm').dataset.orderMode = 'fixed';
+        });
     };
 
     function openEditModal(raidId) {
@@ -387,11 +421,13 @@
         const isCustomOrder = document.getElementById('editRaidForm').dataset.orderMode === 'custom';
         const draftOrder = editingMembersDraft.map(memberKey);
 
+        // 其他副本卡用畫面上即時同步的資料檢查（Rules 只允許逐張卡片寫入）
+        const otherRaids = raidCards.filter(r => r.id !== raidId);
+
         let errorMsg = '';
         try {
-            const result = await runTransaction(raidsRef, raids => {
+            const result = await runTransaction(ref(db, groupPath(`raids/${raidId}`)), raid => {
                 errorMsg = '';
-                const raid = raids?.[raidId];
                 if (!raid) {
                     errorMsg = '此副本小卡已不存在（可能已被其他人刪除）。';
                     return;
@@ -409,9 +445,9 @@
                 // 改名後檢查：同一角色不可重複打同類副本
                 const newKey = getRaidKey(name);
                 if (newKey !== getRaidKey(raid.name)) {
-                    const others = Object.entries(raids).filter(([id, r]) => id !== raidId && r && getRaidKey(r.name) === newKey);
-                    const clash = ordered.find(m => others.some(([, r]) =>
-                        toArray(r.members).some(x => x.playerName === m.playerName && x.charId === m.charId)));
+                    const others = otherRaids.filter(r => getRaidKey(r.name) === newKey);
+                    const clash = ordered.find(m => others.some(r =>
+                        r.members.some(x => x.playerName === m.playerName && x.charId === m.charId)));
                     if (clash) {
                         errorMsg = `無法改名為【${name}】：${clash.playerName}（${clash.job}）本週已排過【${newKey}】。`;
                         return;
@@ -419,7 +455,7 @@
                 }
 
                 Object.assign(raid, { day, name, time, note, customOrder: isCustomOrder, members: ordered });
-                return raids;
+                return raid;
             });
 
             if (!result.committed) {
@@ -441,6 +477,7 @@
             return;
         }
         if (!confirm(`⚠️ 警告：確定要清除【${currentGroupLabel}】的所有副本卡片嗎？\n清空後本團所有角色將會恢復為可出團狀態！`)) return;
+        if (!(await requireLeader('清除所有副本卡'))) return;
 
         try {
             await remove(raidsRef);
@@ -452,6 +489,7 @@
 
     async function deleteRaidCard(raidId) {
         if (!confirm("確定要刪除此副本小卡嗎？已選玩家的角色將會自動釋出該場次。")) return;
+        if (!(await requireLeader('刪除副本卡'))) return;
         try {
             await remove(ref(db, groupPath(`raids/${raidId}`)));
         } catch (err) {
@@ -459,7 +497,7 @@
         }
     }
 
-    // ===== 加入 / 移除成員（transaction，驗證用的是伺服器最新資料） =====
+    // ===== 加入 / 移除成員（逐張卡片 transaction：本卡用伺服器最新資料檢查，跨卡規則用即時同步的資料檢查） =====
     async function addCharToRaid(raidId, playerName, charId) {
         const player = playersData.find(p => p.name === playerName);
         const targetChar = toArray(player?.characters).find(c => c.id === charId);
@@ -473,11 +511,14 @@
         const prevSelected = filterState.selectedPlayer;
         filterState.selectedPlayer = '';
 
+        // 其他副本卡的場次與時間（Rules 只允許逐張卡片寫入，跨卡檢查用畫面上即時同步的資料）
+        const otherRaids = raidCards.filter(r => r.id !== raidId);
+        const usedElsewhere = getCharUsage(buildCharUsage(otherRaids), playerName, charId);
+
         let errorMsg = '';
         try {
-            const result = await runTransaction(raidsRef, raids => {
+            const result = await runTransaction(ref(db, groupPath(`raids/${raidId}`)), raid => {
                 errorMsg = '';
-                const raid = raids?.[raidId];
                 if (!raid) {
                     errorMsg = '此副本小卡已不存在（可能已被其他人刪除）。';
                     return;
@@ -493,7 +534,7 @@
                     return;
                 }
 
-                const used = getCharUsage(buildCharUsage(raids), playerName, charId);
+                const used = usedElsewhere;
                 if (used.length >= MAX_RAIDS_PER_CHAR) {
                     errorMsg = `該角色本週已排滿 ${MAX_RAIDS_PER_CHAR} 場副本`;
                     return;
@@ -505,13 +546,11 @@
                     return;
                 }
 
-                const conflict = Object.entries(raids).find(([id, r]) =>
-                    id !== raidId && r &&
-                    r.day === raid.day &&
-                    sameTime(r.time, raid.time) &&
-                    toArray(r.members).some(m => m.playerName === playerName));
-                if (conflict) {
-                    const r = conflict[1];
+                const r = otherRaids.find(o =>
+                    o.day === raid.day &&
+                    sameTime(o.time, raid.time) &&
+                    o.members.some(m => m.playerName === playerName));
+                if (r) {
                     errorMsg = `時間衝突：${playerName} 已在 週${r.day} ${r.time} 參加了【${r.name}】`;
                     return;
                 }
@@ -525,7 +564,7 @@
                 });
                 // 若未手動自訂順序，新加入成員自動套用固定站位（每隊 3D + 1S）
                 raid.members = raid.customOrder ? members : sortMembersFixedDS(members);
-                return raids;
+                return raid;
             });
 
             if (!result.committed) {

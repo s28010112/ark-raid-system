@@ -28,6 +28,16 @@
 
 <div class="container">
 
+    <!-- 我的排團 -->
+    <div class="card my-raids-card">
+        <div class="card-header-flex">
+            <h2>我的排團</h2>
+            <div class="my-name-bar" id="myNameBar"></div>
+        </div>
+        <div id="myRaidsBody"></div>
+        <datalist id="playerNameList"></datalist>
+    </div>
+
     <!-- 玩家報名/修改表單 -->
     <div class="card">
         <div class="card-header-flex">
@@ -67,6 +77,7 @@
 
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary" id="btnSubmit">儲存 / 更新資料至雲端</button>
+                <button type="button" class="btn btn-secondary" id="btnNewPlayer" style="display: none;">登記其他玩家</button>
                 <button type="button" class="btn btn-danger" id="btnClearData">清空本團雲端資料</button>
             </div>
         </form>
@@ -98,12 +109,16 @@
 <script type="module">
     import { ref, set, onValue, remove, push } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
     import {
-        db, MAX_RAIDS_PER_CHAR, DAYS, currentGroupLabel, groupPath, initHeader, toast,
+        db, MAX_RAIDS_PER_CHAR, DAYS, currentGroup, currentGroupLabel, groupPath, initHeader, toast,
         escapeHtml, encodeKey, toArray, normalizeRaids, buildCharUsage, getCharUsage,
-        removePlayerFromAllRaids, clearAllRaidMembers
+        assignFixedSeats, PARTY_SIZE, removePlayerFromAllRaids, clearAllRaidMembers,
+        ensureAccess, requireLeader
     } from './js/common.js';
 
     initHeader('失落的方舟 副本排團系統');
+
+    // 背景匿名登入（使用者看不到），完成後才讀取資料
+    await ensureAccess();
 
     const MAX_NAME_LENGTH = 40;
     const playersRef = ref(db, groupPath('players'));
@@ -112,6 +127,8 @@
     const TODAY = ['日', '一', '二', '三', '四', '五', '六'][new Date().getDay()];
 
     let globalPlayers = [];      // 每筆附帶 _key（實際的 DB key，相容舊資料）
+    let raidsList = [];
+    let autoLoadedProfile = false;   // 第一次載入時自動帶入自己的資料（只做一次）
     let charUsage = new Map();   // 由 raids 推算的角色已排場次（唯一資料來源）
 
     function getChars(p) {
@@ -143,6 +160,14 @@
         if (dCount === 0 && sCount === 0) {
             section.style.display = 'none';
             container.innerHTML = '';
+            return;
+        }
+
+        // 數量沒變就不重建（避免從數量欄點到職業欄時，欄位被重建而失去游標）
+        if (!prefillChars &&
+            container.querySelectorAll('.char-input-card[data-role="D"]').length === dCount &&
+            container.querySelectorAll('.char-input-card[data-role="S"]').length === sCount) {
+            section.style.display = 'block';
             return;
         }
 
@@ -245,7 +270,23 @@
         renderDayInputs();
         document.getElementById('formTitle').innerText = '填寫報名 / 修改時間與角色資訊';
         document.getElementById('btnSubmit').innerText = '儲存 / 更新資料至雲端';
+        document.getElementById('btnNewPlayer').style.display = 'none';
     }
+
+    // 表單載入自己的資料（記住的名稱）；沒有記住或找不到就維持空白表單
+    function loadMyProfileIntoForm() {
+        const myName = getMyName();
+        if (myName && globalPlayers.some(p => p.name === myName)) {
+            editPlayer(myName, { scroll: false });
+            return true;
+        }
+        return false;
+    }
+
+    document.getElementById('btnNewPlayer').addEventListener('click', () => {
+        resetForm();
+        document.getElementById('playerName').focus();
+    });
 
     let isSubmitting = false;
 
@@ -342,7 +383,9 @@
             });
 
             toast(message, type);
+            if (!getMyName()) setMyName(name);
             resetForm();
+            loadMyProfileIntoForm();
         } catch (err) {
             console.error(err);
             toast(`儲存失敗：${err.message || err}`, 'error');
@@ -352,7 +395,7 @@
         }
     });
 
-    function editPlayer(name) {
+    function editPlayer(name, { scroll = true } = {}) {
         const player = globalPlayers.find(p => p.name === name);
         if (!player) return;
 
@@ -380,9 +423,11 @@
             });
         }
 
-        document.getElementById('formTitle').innerText = `正在修改【${player.name}】的資料`;
+        const isMine = player.name === getMyName();
+        document.getElementById('formTitle').innerText = isMine ? `我的資料【${player.name}】` : `正在修改【${player.name}】的資料`;
         document.getElementById('btnSubmit').innerText = '確認修改（僅改戰力不退團）';
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        document.getElementById('btnNewPlayer').style.display = '';
+        if (scroll) document.getElementById('signupForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     // 刪除玩家時一併從所有副本卡移除
@@ -390,6 +435,7 @@
         const player = globalPlayers.find(p => p.name === name);
         if (!player) return;
         if (!confirm(`確定要刪除 [${currentGroupLabel}] 的 ${name} 嗎？\n已排入的副本卡也會一併移除此玩家。`)) return;
+        if (!(await requireLeader('刪除玩家'))) return;
 
         try {
             const removedRaidNames = await removePlayerFromAllRaids(name);
@@ -417,6 +463,7 @@
     // 清空玩家資料時，副本卡內的成員也一併清空
     document.getElementById('btnClearData').addEventListener('click', async () => {
         if (!confirm(`⚠️ 確定要清空【${currentGroupLabel}】雲端所有玩家資料嗎？\n副本卡內的成員也會一併清空（卡片保留，不會影響其他分流）。`)) return;
+        if (!(await requireLeader('清空本團資料'))) return;
         try {
             await clearAllRaidMembers();
             await remove(playersRef);
@@ -429,8 +476,142 @@
     });
 
     function renderAll() {
+        renderMyRaidsBody();
         renderBoard(globalPlayers);
         renderPlayerList(globalPlayers);
+    }
+
+    // ===== 我的排團：記住自己的名稱（存在這個瀏覽器），列出被排進的副本 =====
+    const MY_NAME_KEY = `ark-raid:${currentGroup}:myName`;
+    let isEditingMyName = false;
+
+    function getMyName() {
+        try { return localStorage.getItem(MY_NAME_KEY) || ''; } catch { return ''; }
+    }
+
+    function setMyName(name) {
+        try {
+            if (name) localStorage.setItem(MY_NAME_KEY, name);
+            else localStorage.removeItem(MY_NAME_KEY);
+        } catch { /* 無痕模式等無法儲存時，只在這次瀏覽有效 */ }
+        isEditingMyName = false;
+        renderMyNameBar();
+        renderMyRaidsBody();
+        if (name) loadMyProfileIntoForm();
+    }
+
+    function renderMyNameBar() {
+        const bar = document.getElementById('myNameBar');
+        const name = getMyName();
+        if (!name || isEditingMyName) {
+            bar.innerHTML = `
+                <input type="text" id="myNameInput" list="playerNameList" placeholder="輸入你登記的名稱" value="${escapeHtml(name)}" maxlength="40">
+                <button type="button" class="btn btn-primary btn-sm" data-my="save">確定</button>
+                ${name ? '<button type="button" class="btn btn-ghost btn-sm" data-my="cancel">取消</button>' : ''}
+            `;
+        } else {
+            bar.innerHTML = `
+                <span>目前身分：<b>${escapeHtml(name)}</b></span>
+                <button type="button" class="btn btn-secondary btn-sm" data-my="edit-profile">修改我的資料</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-my="change">更換</button>
+            `;
+        }
+    }
+
+    function saveMyNameFromInput() {
+        const value = document.getElementById('myNameInput')?.value.trim() || '';
+        if (!value) {
+            toast('請輸入你登記的玩家名稱', 'warning');
+            return;
+        }
+        setMyName(value);
+    }
+
+    document.getElementById('myNameBar').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-my]');
+        if (!btn) return;
+        switch (btn.dataset.my) {
+            case 'save': saveMyNameFromInput(); break;
+            case 'cancel': isEditingMyName = false; renderMyNameBar(); break;
+            case 'change': isEditingMyName = true; renderMyNameBar(); document.getElementById('myNameInput')?.focus(); break;
+            case 'edit-profile': {
+                const name = getMyName();
+                if (globalPlayers.some(p => p.name === name)) editPlayer(name);
+                else toast(`找不到「${name}」的報名資料，請先登記`, 'warning');
+                break;
+            }
+        }
+    });
+    document.getElementById('myNameBar').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.id === 'myNameInput' && !e.isComposing) {
+            e.preventDefault();
+            saveMyNameFromInput();
+        }
+    });
+
+    function renderMyRaidsBody() {
+        const body = document.getElementById('myRaidsBody');
+        const name = getMyName();
+
+        if (!name) {
+            body.innerHTML = `<p class="my-raid-hint">輸入你登記的名稱，就能看到自己本週被排進哪些團。這個瀏覽器會記住，下次打開直接顯示。</p>`;
+            return;
+        }
+
+        const player = globalPlayers.find(p => p.name === name);
+        if (!player) {
+            body.innerHTML = `<p class="my-raid-hint">找不到「${escapeHtml(name)}」的報名資料。請確認名稱是否正確，或先在下方表單登記。</p>`;
+            return;
+        }
+
+        const entries = raidsList.flatMap(raid => {
+            const seats = raid.customOrder ? raid.members.map(m => ({ member: m })) : assignFixedSeats(raid.members);
+            return seats
+                .map((seat, pos) => ({ seat, pos }))
+                .filter(x => x.seat.member && x.seat.member.playerName === name)
+                .map(x => ({ raid, member: x.seat.member, pos: x.pos }));
+        }).sort((a, b) =>
+            (daysArr.indexOf(a.raid.day) - daysArr.indexOf(b.raid.day)) ||
+            String(a.raid.time || '').localeCompare(String(b.raid.time || '')));
+
+        const summary = `
+            <div class="my-raids-summary">
+                <span class="badge badge-gold num">本週已排 ${entries.length} 場</span>
+            </div>
+        `;
+
+        if (entries.length === 0) {
+            body.innerHTML = summary + `<p class="my-raid-hint">目前還沒被排進任何團，團長排好後這裡會自動更新。</p>`;
+            return;
+        }
+
+        const chars = getChars(player);
+        body.innerHTML = summary + `<div class="my-raid-list">${entries.map(({ raid, member, pos }) => {
+            const char = chars.find(c => c.id === member.charId) || member;
+            const isToday = raid.day === TODAY;
+            const roleClass = char.role === 'D' ? 'role-d' : 'role-s';
+            const tip = `週${raid.day} ${raid.time} ${raid.name}${raid.note ? `（${raid.note}）` : ''}`;
+            return `
+                <div class="my-raid-item ${roleClass} ${isToday ? 'is-today' : ''}" title="${escapeHtml(tip)}">
+                    <div class="my-raid-line">
+                        <span class="my-raid-when">週${escapeHtml(raid.day)} ${escapeHtml(raid.time)}</span>
+                        <span class="my-raid-name">${escapeHtml(raid.name)}</span>
+                        ${isToday ? '<span class="my-raid-today">今天</span>' : ''}
+                    </div>
+                    <div class="my-raid-line">
+                        <span class="my-raid-job">${escapeHtml(char.job)}</span>
+                        <span class="my-raid-cp num">${escapeHtml(char.cp)}</span>
+                        <span class="my-raid-pos">${pos < PARTY_SIZE ? '1隊' : '2隊'} #${pos + 1}</span>
+                    </div>
+                </div>
+            `;
+        }).join('')}</div>`;
+    }
+
+    function renderPlayerNameOptions() {
+        document.getElementById('playerNameList').innerHTML = globalPlayers
+            .map(p => `<option value="${escapeHtml(p.name)}"></option>`)
+            .join('');
     }
 
     onValue(playersRef, (snapshot) => {
@@ -438,13 +619,19 @@
         globalPlayers = Object.entries(data)
             .filter(([, v]) => v && typeof v === 'object' && v.name)
             .map(([key, v]) => ({ ...v, _key: key }));
+        renderPlayerNameOptions();
         renderAll();
-    });
+        if (!autoLoadedProfile) {
+            autoLoadedProfile = true;
+            loadMyProfileIntoForm();
+        }
+    }, err => console.error('players', err));
 
     onValue(raidsRef, (snapshot) => {
-        charUsage = buildCharUsage(normalizeRaids(snapshot.val()));
+        raidsList = normalizeRaids(snapshot.val());
+        charUsage = buildCharUsage(raidsList);
         renderAll();
-    });
+    }, err => console.error('raids', err));
 
     function renderBoard(players) {
         const container = document.getElementById('timeBoardContainer');
@@ -551,6 +738,8 @@
     }
 
     renderDayInputs();
+    renderMyNameBar();
+    renderMyRaidsBody();
 </script>
 
 </body>

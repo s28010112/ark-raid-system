@@ -1,0 +1,45 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "secrets": {
+      ".read": false,
+      ".write": false
+    },
+
+    "groups": {
+      "$g": {
+        "leaders": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val() === root.child('secrets').child($g).child('leaderCode').val()"
+          }
+        },
+
+        "players": {
+          ".read": "auth != null",
+          ".write": "auth != null && root.child('groups').child($g).child('leaders').child(auth.uid).exists()",
+          "$key": {
+            ".write": "auth != null && (newData.exists() || root.child('groups').child($g).child('leaders').child(auth.uid).exists())",
+            ".validate": "newData.hasChildren(['name']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40"
+          }
+        },
+
+        "raids": {
+          ".read": "auth != null",
+          ".write": "auth != null && root.child('groups').child($g).child('leaders').child(auth.uid).exists()",
+          "$raidId": {
+            ".write": "auth != null && (newData.exists() || root.child('groups').child($g).child('leaders').child(auth.uid).exists())"
+          }
+        },
+
+        "notifications": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        }
+      }
+    }
+  }
+}
